@@ -1,0 +1,12 @@
+[package]
+name = "upac-collector"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+fluent-io.path = "../../../fluent-io"
+jiff.workspace = true
+serde.workspace = true
+tokio.workspace = true
+upac-db.workspace = true

@@ -1,0 +1,17 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.dependencies]
+upac-db.path = "crates/upac-db"
+
+jiff = {version = "1.1.1", features = ["serde"]}
+serde = { version = "1.0.229", features = ["derive"] }
+sqlx = { version = "0.9.0", features = ["runtime-tokio"] }
+tokio = { version = "1.54.1", features = ["full"] }
+welds = { version = "0.5.2", features = ["check", "migrations", "sqlite"] }
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"

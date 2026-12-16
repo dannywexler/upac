@@ -1,0 +1,11 @@
+[package]
+name = "upac-db"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+jiff.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+welds.workspace = true
