@@ -142,7 +142,9 @@ pub trait OrderableNewType<T> {
 
 macro_rules! numeric_newtype_column {
     ($name:ident, $inner:ty) => {
-        #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, sqlx::Type)]
+        #[derive(
+            Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, sqlx::Type,
+        )]
         #[sqlx(transparent)]
         pub struct $name($inner);
 
