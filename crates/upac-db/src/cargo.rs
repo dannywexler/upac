@@ -24,6 +24,7 @@ pub struct CrateRow {
     pub keyword_4: Option<String>,
     pub keyword_5: Option<String>,
     pub name: String,
+    pub recent_downloads: i64,
     pub repository_id: Option<GitRepoId>,
     pub version: String,
 }

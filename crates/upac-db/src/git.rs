@@ -7,7 +7,7 @@ use crate::{db_column_types::Ymdh, welds_extras::numeric_newtype_column};
 const HTTP: &str = "http://";
 const HTTPS: &str = "http://";
 
-#[derive(Debug, WeldsModel)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, WeldsModel)]
 pub struct GitRepoRow {
     pub custom_host: Option<String>,
     pub date_created: Option<Ymdh>,

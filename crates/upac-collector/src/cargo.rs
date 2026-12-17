@@ -5,7 +5,7 @@ use fluent_io::{
     folder::{Folder, FolderActions},
 };
 use jiff::Timestamp;
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::Deserialize;
 use upac_db::{cargo::CrateRow, git::GitRepoRow};
 
 use crate::{CollectResult, CollectableResult, DATA_FOLDER, OUCH};
@@ -60,64 +60,78 @@ fn extract_crates_dump() -> CollectResult {
     Ok(())
 }
 
-fn load_csv<T: DeserializeOwned>(name: &str) -> CollectResult<Vec<T>> {
-    let mut valid_items = vec![];
-    for item in FluentFile::new_with_ext(CARGO_DATA_FOLDER.clone(), name, "csv")
-        .read_to_structs::<T>()
-        .err_msg()?
-    {
-        match item {
-            Ok(valid_item) => valid_items.push(valid_item),
-            Err(invalid_item) => return Err(invalid_item.to_string()),
-        }
-    }
-    Ok(valid_items)
-}
-
 fn collect_crates() -> CollectResult {
-    // let mut crate_rows = vec![];
     let start = Instant::now();
     println!("collect_crates");
-    let dump_crates = load_csv::<DumpCrate>("crates")?;
-    let first_crate = dump_crates.first().unwrap();
-    println!("{first_crate:#?}");
-    let mut dump_crate_version_map =
-        HashMap::<i64, DumpVersion>::with_capacity(dump_crates.len());
-    let mut crate_all_time_downloads_map =
-        HashMap::<i64, i64>::with_capacity(dump_crates.len());
+    let mut crate_all_time_downloads_map = HashMap::<i64, i64>::new();
+    let mut crate_recent_downloads_map = HashMap::<i64, i64>::new();
+    let mut crate_version_map = HashMap::<i64, DumpVersion>::new();
+    let mut version_downloads_map = HashMap::<i64, i64>::new();
 
-    for dump_version in load_csv::<DumpVersion>("versions")? {
+    for version_download_item in
+        FluentFile::new_with_ext(CARGO_DATA_FOLDER.clone(), "version_downloads", "csv")
+            .read_to_structs::<DumpVersionDownload>()
+            .err_msg()?
+    {
+        let version_download_item = version_download_item.err_msg()?;
+        *version_downloads_map
+            .entry(version_download_item.version_id)
+            .or_default() += version_download_item.downloads;
+    }
+    println!("collected version_downloads");
+
+    for dump_version in
+        FluentFile::new_with_ext(CARGO_DATA_FOLDER.clone(), "versions", "csv")
+            .read_to_structs::<DumpVersion>()
+            .err_msg()?
+    {
+        let dump_version = dump_version.err_msg()?;
         *crate_all_time_downloads_map
             .entry(dump_version.crate_id)
             .or_default() += dump_version.downloads;
 
-        if let Some(existing_version) = dump_crate_version_map.get(&dump_version.crate_id)
+        if let Some(recent_version_downloads) =
+            version_downloads_map.get(&dump_version.id)
+        {
+            *crate_recent_downloads_map
+                .entry(dump_version.crate_id)
+                .or_default() += recent_version_downloads
+        }
+
+        if let Some(existing_version) = crate_version_map.get(&dump_version.crate_id)
             && dump_version.updated_at < existing_version.updated_at
         {
             continue;
         }
-        dump_crate_version_map.insert(dump_version.crate_id, dump_version.clone());
+        crate_version_map.insert(dump_version.crate_id, dump_version.clone());
     }
+    println!("collected versions");
 
-    for (index, dump_crate) in dump_crates.iter().enumerate() {
-        let matching_version = dump_crate_version_map
+    for (index, dump_crate) in
+        FluentFile::new_with_ext(CARGO_DATA_FOLDER.clone(), "crates", "csv")
+            .read_to_structs::<DumpCrate>()
+            .err_msg()?
+            .enumerate()
+    {
+        let dump_crate = dump_crate.err_msg()?;
+        let matching_version = crate_version_map
             .get(&dump_crate.id)
             .ok_or_else(|| format!("Missing crate {} in map", dump_crate.id))?;
 
-        let all_time_downloads = crate_all_time_downloads_map
+        let all_time_downloads = *crate_all_time_downloads_map
             .get(&dump_crate.id)
             .ok_or_else(|| format!("Missing crate {} in map", dump_crate.id))?;
+
+        let recent_downloads =
+            *crate_recent_downloads_map.get(&dump_crate.id).unwrap_or(&0);
 
         let has_library = matching_version
             .has_lib
             .as_ref()
             .is_some_and(|has_lib| has_lib == "t");
 
-        let (category_1, category_2, category_3, category_4, category_5) =
-            parse_5_multi_values(&matching_version.categories);
-
-        let (keyword_1, keyword_2, keyword_3, keyword_4, keyword_5) =
-            parse_5_multi_values(&matching_version.categories);
+        let mut all_categories = parse_multi_values(&matching_version.categories);
+        let mut all_keywords = parse_multi_values(&matching_version.keywords);
 
         let binary_names: Vec<_> = parse_multi_values(
             &matching_version.bin_names.clone().unwrap_or("{}".into()),
@@ -139,20 +153,19 @@ fn collect_crates() -> CollectResult {
         let maybe_git_repo_row = dump_crate
             .repository
             .as_ref()
-            .map(|item| item.parse::<GitRepoRow>().ok())
-            .flatten();
+            .and_then(|item| item.parse::<GitRepoRow>().ok());
         let repository_id = if let Some(git_repo) = maybe_git_repo_row {
             Some(git_repo.id)
         } else {
             None
         };
         let crate_row = CrateRow {
-            all_time_downloads: *all_time_downloads,
-            category_1,
-            category_2,
-            category_3,
-            category_4,
-            category_5,
+            all_time_downloads,
+            category_1: all_categories.next(),
+            category_2: all_categories.next(),
+            category_3: all_categories.next(),
+            category_4: all_categories.next(),
+            category_5: all_categories.next(),
             date_created: dump_crate.created_at.into(),
             date_updated: dump_crate.updated_at.into(),
             description: dump_crate.description.clone(),
@@ -160,16 +173,16 @@ fn collect_crates() -> CollectResult {
             has_binary: !binary_names.is_empty(),
             has_library,
             homepage,
-            keyword_1,
-            keyword_2,
-            keyword_3,
-            keyword_4,
-            keyword_5,
+            keyword_1: all_keywords.next(),
+            keyword_2: all_keywords.next(),
+            keyword_3: all_keywords.next(),
+            keyword_4: all_keywords.next(),
+            keyword_5: all_keywords.next(),
             name: dump_crate.name.clone(),
+            recent_downloads,
             repository_id,
             version: matching_version.num.clone(),
         };
-        // crate_rows.push(crate_row);
         if index % 40_000 == 0 {
             println!("Processed crate {index}");
             println!("{crate_row:#?}")
@@ -190,25 +203,6 @@ fn parse_multi_values(to_parse: &str) -> impl Iterator<Item = String> {
         .split(",")
         .map(|item| item.to_string())
         .filter(|item| !item.is_empty())
-}
-
-fn parse_5_multi_values(
-    to_parse: &str,
-) -> (
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-) {
-    let mut pieces = parse_multi_values(to_parse);
-    (
-        pieces.next(),
-        pieces.next(),
-        pieces.next(),
-        pieces.next(),
-        pieces.next(),
-    )
 }
 
 #[allow(unused)]
@@ -233,7 +227,15 @@ struct DumpVersion {
     pub downloads: i64,
     pub features: String,
     pub has_lib: Option<String>, // "f" or "t"
+    pub id: i64,
     pub keywords: String,
     pub num: String,
     pub updated_at: Timestamp,
+}
+
+#[allow(unused)]
+#[derive(Debug, Deserialize, Clone)]
+struct DumpVersionDownload {
+    pub downloads: i64,
+    pub version_id: i64,
 }
