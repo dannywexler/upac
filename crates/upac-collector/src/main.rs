@@ -3,6 +3,7 @@ mod cargo;
 use std::{fmt::Display, sync::LazyLock, time::Instant};
 
 use fluent_io::{command::OuchBinary, folder::Folder};
+use upac_db::db_sync;
 
 use crate::cargo::collect_cargo;
 
@@ -28,6 +29,7 @@ impl<T, E: Display> CollectableResult<T> for Result<T, E> {
 async fn main() {
     println!("Hello from upac-collector");
     println!("Data folder: {}", *DATA_FOLDER);
+    db_sync().await;
     let cargo_start = Instant::now();
     println!("Collecting cargo:");
     collect_cargo()

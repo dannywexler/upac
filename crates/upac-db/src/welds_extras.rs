@@ -1,5 +1,8 @@
 #![allow(async_fn_in_trait)]
 
+use sqlx::sqlite::{
+    SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous,
+};
 use std::fmt::Debug;
 use tokio::sync::OnceCell;
 use welds::{
@@ -28,9 +31,7 @@ pub async fn get_primary_db_conn() -> AnyClient {
                         "ERROR: missing {primary_db_url_key} environment variable!\n{err}"
                     )
                 });
-            welds::connections::connect(primary_db_url.clone())
-                .await
-                .unwrap_or_else(|db_err| panic!("ERROR: must be able to connect to {primary_db_url_key}: {primary_db_url}\n{db_err}"))
+            resolve_sqlite_or_pg_connection(&primary_db_url, true).await
         })
         .await
         .clone()
@@ -41,11 +42,10 @@ static REPLICA_DB: OnceCell<Option<AnyClient>> = OnceCell::const_new();
 pub async fn get_replica_db_conn() -> Option<AnyClient> {
     REPLICA_DB
         .get_or_init(|| async {
-            let replica_db_url_key = "REPLICA_DATABASE_URL";
-            if let Ok(replica_db_url) = std::env::var(replica_db_url_key) {
-                return Some(welds::connections::connect(replica_db_url.clone())
-                    .await
-                    .unwrap_or_else(|db_err| panic!("ERROR: must be able to connect to {replica_db_url_key}: {replica_db_url}\n{db_err}")));
+            if let Ok(replica_db_url) = std::env::var("REPLICA_DATABASE_URL") {
+                return Some(
+                    resolve_sqlite_or_pg_connection(&replica_db_url, false).await,
+                );
             }
             None
         })
@@ -58,6 +58,32 @@ pub async fn get_read_db_conn() -> AnyClient {
         return replica_conn;
     }
     get_primary_db_conn().await
+}
+
+async fn resolve_sqlite_or_pg_connection(db_url: &str, is_primary: bool) -> AnyClient {
+    let label = if is_primary { "primary" } else { "replica" };
+    if let Some(db_path) = db_url.strip_prefix("sqlite://") {
+        let options = SqliteConnectOptions::new()
+            .filename(db_path)
+            .create_if_missing(true)
+            .journal_mode(SqliteJournalMode::Wal)
+            .synchronous(SqliteSynchronous::Normal);
+        let pool = SqlitePoolOptions::new()
+            .connect_with(options)
+            .await
+            .unwrap_or_else(|db_err| {
+                panic!(
+                    "ERROR: must be able to connect to {label} sqlite db at {db_path}\n{db_err}"
+                )
+            });
+        AnyClient::Sqlite(pool.into())
+    } else {
+        return welds::connections::connect(db_url)
+            .await
+            .unwrap_or_else(|db_err| {
+                panic!("ERROR: must be able to connect to {label} postgres db\n{db_err}")
+            });
+    }
 }
 
 pub trait MigraTable<Tbl, PK>
@@ -82,18 +108,31 @@ where
         <Tbl::Schema>::identifier().join(".")
     }
 
-    fn migration_create(_state: &TableState) -> Result<(), MigrationStep>;
+    fn migration_create(_state: &TableState) -> welds::errors::Result<MigrationStep>;
 
-    async fn migration_issues() -> Result<Vec<Issue>, WeldsError> {
-        let primary_issues =
-            welds::check::schema::<Tbl>(&get_primary_db_conn().await).await?;
+    async fn migration_issues() -> Vec<Issue> {
+        let primary_issues = welds::check::schema::<Tbl>(&get_primary_db_conn().await)
+            .await
+            .unwrap_or_else(|welds_err| {
+                panic!(
+                    "Must be able to check issues for table {}\n{welds_err}",
+                    Self::table_name()
+                )
+            });
         if !primary_issues.is_empty() {
-            return Ok(primary_issues);
+            return primary_issues;
         }
         if let Some(replica_conn) = get_replica_db_conn().await {
-            return welds::check::schema::<Tbl>(&replica_conn).await;
+            return welds::check::schema::<Tbl>(&replica_conn)
+                .await
+                .unwrap_or_else(|welds_err| {
+                    panic!(
+                        "Must be able to check issues for table {}\n{welds_err}",
+                        Self::table_name()
+                    )
+                });
         }
-        Ok(Vec::new())
+        Vec::new()
     }
 
     fn find_self(primary_key: PK) -> QueryBuilder<Tbl>;

@@ -6,7 +6,7 @@ use fluent_io::{
 };
 use jiff::Timestamp;
 use serde::Deserialize;
-use upac_db::{cargo::CrateRow, git::GitRepoRow};
+use upac_db::{cargo::CrateRow, git::GitRepoRow, welds_extras::MigraTable};
 
 use crate::{CollectResult, CollectableResult, DATA_FOLDER, OUCH};
 
@@ -25,7 +25,7 @@ const CARGO_DUMP_URL: &str = "https://static.crates.io/db-dump.tar.gz";
 pub async fn collect_cargo() -> CollectResult {
     download_crates_dump().await?;
     extract_crates_dump()?;
-    collect_crates()?;
+    collect_crates().await?;
     Ok(())
 }
 
@@ -60,7 +60,7 @@ fn extract_crates_dump() -> CollectResult {
     Ok(())
 }
 
-fn collect_crates() -> CollectResult {
+async fn collect_crates() -> CollectResult {
     let start = Instant::now();
     println!("collect_crates");
     let mut crate_all_time_downloads_map = HashMap::<i64, i64>::new();
@@ -106,7 +106,10 @@ fn collect_crates() -> CollectResult {
         crate_version_map.insert(dump_version.crate_id, dump_version.clone());
     }
     println!("collected versions");
+    println!("collected versions");
 
+    let start_sql = Instant::now();
+    println!("sql");
     for (index, dump_crate) in
         FluentFile::new_with_ext(CARGO_DATA_FOLDER.clone(), "crates", "csv")
             .read_to_structs::<DumpCrate>()
@@ -183,11 +186,18 @@ fn collect_crates() -> CollectResult {
             repository_id,
             version: matching_version.num.clone(),
         };
+        CrateRow::upsert(dump_crate.name.clone(), crate_row.clone())
+            .await
+            .err_msg()?;
         if index % 40_000 == 0 {
             println!("Processed crate {index}");
-            println!("{crate_row:#?}")
+            // println!("{crate_row:#?}")
         }
     }
+    println!(
+        "sql Done in {:.3}",
+        start_sql.elapsed().as_secs_f32()
+    );
 
     println!(
         "collect_crates Done in {:.3}",

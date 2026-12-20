@@ -1,14 +1,25 @@
 use std::str::FromStr;
 
-use welds::WeldsModel;
+use welds::{
+    WeldsModel,
+    migrations::{MigrationStep, TableState, create_table, types::Type},
+    query::builder::QueryBuilder,
+};
 
-use crate::{db_column_types::Ymdh, welds_extras::numeric_newtype_column};
+use crate::{
+    db_column_types::Ymdh,
+    welds_extras::{MigraTable, numeric_newtype_column},
+};
 
 const HTTP: &str = "http://";
 const HTTPS: &str = "http://";
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, WeldsModel)]
+#[welds(table = "git_repos")]
 pub struct GitRepoRow {
+    #[welds(primary_key)]
+    pub id: GitRepoId,
+
     pub custom_host: Option<String>,
     pub date_created: Option<Ymdh>,
     pub date_fetched: Option<Ymdh>,
@@ -17,9 +28,34 @@ pub struct GitRepoRow {
     pub host_is_codeberg: bool,
     pub host_is_github: bool,
     pub host_is_gitlab: bool,
-    pub id: GitRepoId,
     pub name: Option<String>,
     pub owner: String,
+}
+
+impl MigraTable<GitRepoRow, GitRepoId> for GitRepoRow {
+    fn migration_create(_state: &TableState) -> welds::errors::Result<MigrationStep> {
+        let tbl = create_table(Self::table_name())
+            .id(|c| c("id", Type::IntBig))
+            .column(|c| c("custom_host", Type::String).is_null())
+            .column(|c| c("date_created", Type::Int).is_null())
+            .column(|c| c("date_fetched", Type::Int).is_null())
+            .column(|c| c("date_updated", Type::Int).is_null())
+            .column(|c| c("default_branch", Type::String).is_null())
+            .column(|c| c("host_is_codeberg", Type::Bool))
+            .column(|c| c("host_is_github", Type::Bool))
+            .column(|c| c("host_is_gitlab", Type::Bool))
+            .column(|c| c("name", Type::String).is_null())
+            .column(|c| c("owner", Type::String));
+
+        Ok(MigrationStep::new(
+            format!("create_{}", Self::table_name()).leak(),
+            tbl,
+        ))
+    }
+
+    fn find_self(primary_key: GitRepoId) -> QueryBuilder<GitRepoRow> {
+        GitRepoRow::where_col(|col| col.id.equal(primary_key))
+    }
 }
 
 numeric_newtype_column!(GitRepoId, i64);
