@@ -1,9 +1,10 @@
 mod cargo;
 
-use std::{fmt::Display, sync::LazyLock, time::Instant};
+use std::{fmt::Display, sync::LazyLock};
 
 use fluent_io::{command::OuchBinary, folder::Folder};
 use upac_db::db_sync;
+use upac_tracing::{AppService, SimpleConsoleSpanReporter, start_root_span};
 
 use crate::cargo::collect_cargo;
 
@@ -27,16 +28,24 @@ impl<T, E: Display> CollectableResult<T> for Result<T, E> {
 
 #[tokio::main]
 async fn main() {
+    fastrace::set_reporter(
+        SimpleConsoleSpanReporter,
+        fastrace::collector::Config::default(),
+    );
+
     println!("Hello from upac-collector");
     println!("Data folder: {}", *DATA_FOLDER);
     db_sync().await;
-    let cargo_start = Instant::now();
-    println!("Collecting cargo:");
-    collect_cargo()
+    collect_all()
         .await
-        .unwrap_or_else(|err| panic!("Error collecting cargo: {err}"));
-    println!(
-        "Collected cargo in {:.3}",
-        cargo_start.elapsed().as_secs_f32()
-    );
+        .unwrap_or_else(|collect_err| panic!("ERROR collecting!\n{collect_err}"));
+
+    fastrace::flush();
+}
+
+async fn collect_all() -> CollectResult {
+    let (_span, _guard) = start_root_span(AppService::Collect, "everything");
+    collect_cargo().await?;
+
+    Ok(())
 }

@@ -3,7 +3,7 @@
 use sqlx::sqlite::{
     SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous,
 };
-use std::fmt::Debug;
+use std::fmt::{Debug, Display};
 use tokio::sync::OnceCell;
 use welds::{
     Row, WeldsError,
@@ -103,7 +103,7 @@ where
         + WriteToArgs,
     <Tbl as HasSchema>::Schema: TableInfo + TableColumns,
     WeldsError: From<<Tbl as TryFrom<Row>>::Error>,
-    PK: Clone + Debug,
+    PK: Clone + Debug + Display,
 {
     fn table_name() -> String {
         <Tbl::Schema>::identifier().join(".")

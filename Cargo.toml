@@ -5,9 +5,11 @@ resolver = "3"
 [workspace.dependencies]
 fluent-io.path = "../fluent-io"
 upac-db.path = "crates/upac-db"
+upac-tracing.path = "crates/upac-tracing"
 
-jiff = {version = "1.1.1", features = ["serde"]}
-serde = { version = "1.0.229", features = ["derive"] }
+jiff = { version = "1.1.1", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 sqlx = { version = "0.9.0", features = ["runtime-tokio"] }
 tokio = { version = "1.54.1", features = ["full"] }
 welds = { version = "0.5.2", features = ["check", "migrations", "sqlite"] }
