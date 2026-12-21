@@ -6,7 +6,7 @@ use fluent_io::{
 };
 use jiff::Timestamp;
 use serde::Deserialize;
-use upac_db::{cargo::CrateRow, git::GitRepoRow, welds_extras::MigraTable};
+use upac_db::{cargo::CrateRow, git::GitRepoId, normalize_url, welds_extras::MigraTable};
 
 use crate::{CollectResult, CollectableResult, DATA_FOLDER, OUCH};
 
@@ -106,7 +106,6 @@ async fn collect_crates() -> CollectResult {
         crate_version_map.insert(dump_version.crate_id, dump_version.clone());
     }
     println!("collected versions");
-    println!("collected versions");
 
     let start_sql = Instant::now();
     println!("sql");
@@ -141,27 +140,10 @@ async fn collect_crates() -> CollectResult {
         )
         .collect();
 
-        let documentation = if dump_crate.documentation != dump_crate.repository {
-            dump_crate.documentation.clone()
-        } else {
-            None
-        };
-
-        let homepage = if dump_crate.homepage != dump_crate.repository {
-            dump_crate.homepage.clone()
-        } else {
-            None
-        };
-
-        let maybe_git_repo_row = dump_crate
+        let repository_id = dump_crate
             .repository
-            .as_ref()
-            .and_then(|item| item.parse::<GitRepoRow>().ok());
-        let repository_id = if let Some(git_repo) = maybe_git_repo_row {
-            Some(git_repo.id)
-        } else {
-            None
-        };
+            .and_then(|item| item.parse::<GitRepoId>().ok());
+
         let crate_row = CrateRow {
             all_time_downloads,
             category_1: all_categories.next(),
@@ -172,10 +154,10 @@ async fn collect_crates() -> CollectResult {
             date_created: dump_crate.created_at.into(),
             date_updated: dump_crate.updated_at.into(),
             description: dump_crate.description.clone(),
-            documentation,
+            documentation: normalize_cargo_url(dump_crate.documentation),
             has_binary: !binary_names.is_empty(),
             has_library,
-            homepage,
+            homepage: normalize_cargo_url(dump_crate.homepage),
             keyword_1: all_keywords.next(),
             keyword_2: all_keywords.next(),
             keyword_3: all_keywords.next(),
@@ -194,10 +176,7 @@ async fn collect_crates() -> CollectResult {
             // println!("{crate_row:#?}")
         }
     }
-    println!(
-        "sql Done in {:.3}",
-        start_sql.elapsed().as_secs_f32()
-    );
+    println!("sql Done in {:.3}", start_sql.elapsed().as_secs_f32());
 
     println!(
         "collect_crates Done in {:.3}",
@@ -213,6 +192,17 @@ fn parse_multi_values(to_parse: &str) -> impl Iterator<Item = String> {
         .split(",")
         .map(|item| item.to_string())
         .filter(|item| !item.is_empty())
+}
+
+fn normalize_cargo_url(raw_documentation: Option<String>) -> Option<String> {
+    let normalized_url = raw_documentation.map(normalize_url);
+    if let Some(norm_url) = normalized_url {
+        if norm_url.starts_with("crates.io") || norm_url.starts_with("docs.rs") {
+            return None;
+        }
+        return Some(norm_url);
+    }
+    None
 }
 
 #[allow(unused)]

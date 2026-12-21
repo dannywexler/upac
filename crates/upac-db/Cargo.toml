@@ -6,7 +6,6 @@ license.workspace = true
 
 [dependencies]
 jiff.workspace = true
-rapidhash.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 welds.workspace = true

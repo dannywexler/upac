@@ -103,6 +103,7 @@ where
         + WriteToArgs,
     <Tbl as HasSchema>::Schema: TableInfo + TableColumns,
     WeldsError: From<<Tbl as TryFrom<Row>>::Error>,
+    PK: Clone + Debug,
 {
     fn table_name() -> String {
         <Tbl::Schema>::identifier().join(".")
@@ -157,16 +158,33 @@ where
         Ok(())
     }
 
+    async fn update(new_item: impl Into<Tbl>) -> Result<(), WeldsError> {
+        let new_item = new_item.into();
+
+        DbState::db_loaded(new_item.clone())
+            .save(&get_primary_db_conn().await)
+            .await?;
+
+        if let Some(rep_conn) = get_replica_db_conn().await {
+            DbState::db_loaded(new_item).save(&rep_conn).await?;
+        }
+
+        Ok(())
+    }
+
     async fn upsert(
         primary_key: PK,
         new_item: impl Into<Tbl>,
     ) -> Result<bool, WeldsError> {
         let new_item = new_item.into();
 
-        if let Some(existing_item) = Self::get(primary_key).await?
-            && new_item == existing_item.into_inner()
-        {
-            return Ok(false);
+        if let Some(existing_item) = Self::get(primary_key.clone()).await? {
+            if new_item == existing_item.into_inner() {
+                return Ok(false);
+            } else {
+                Self::update(new_item).await?;
+                return Ok(false);
+            }
         }
 
         Self::insert(new_item).await?;

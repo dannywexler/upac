@@ -11,8 +11,10 @@ pub mod db_column_types;
 pub mod git;
 pub mod welds_extras;
 
-const DB_NEWTYPE_COLUMNS: &[(&str, &str)] =
-    &[("Ymdh", "INTEGER"), ("GitRepoId", "INTEGER")];
+pub const HTTP_PREFIX: &str = "http://";
+const HTTPS_PREFIX: &str = "https://";
+
+const DB_NEWTYPE_COLUMNS: &[(&str, &str)] = &[("Ymdh", "INTEGER"), ("GitRepoId", "TEXT")];
 
 pub async fn db_sync() {
     let migration_fns: Vec<MigrationFn> = vec![
@@ -55,4 +57,15 @@ fn is_newtype_column_issue(issue: &Issue) -> bool {
                 diff.welds_type == *rust_type && diff.db_type == *db_type
             })
     })
+}
+
+pub fn normalize_url(url: impl AsRef<str>) -> String {
+    url.as_ref()
+        .trim()
+        .trim_start_matches(HTTP_PREFIX)
+        .trim_start_matches(HTTPS_PREFIX)
+        .trim_matches('/')
+        .trim_end_matches(".git")
+        .trim()
+        .to_string()
 }

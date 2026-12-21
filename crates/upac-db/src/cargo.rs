@@ -59,7 +59,7 @@ impl MigraTable<CrateRow, String> for CrateRow {
             .column(|c| c("keyword_4", Type::String).is_null())
             .column(|c| c("keyword_5", Type::String).is_null())
             .column(|c| c("recent_downloads", Type::IntBig))
-            .column(|c| c("repository_id", Type::IntBig).is_null())
+            .column(|c| c("repository_id", Type::String).is_null())
             .column(|c| c("version", Type::String));
 
         Ok(MigrationStep::new(
