@@ -7,12 +7,14 @@ use fluent_io::{
 use jiff::Timestamp;
 use serde::Deserialize;
 use upac_db::{
-    cargo::CargoCrateRow,
-    git::GitRepoId,
     normalize_url,
-    upkg::{EMPTY_SCOPE, PM_CARGO, UpkgRow, UpkgRowPk},
-    upkg_binaries::UpkgBinaryRow,
-    upkg_keywords::UpkgKeywordRow,
+    table::{
+        cargo_tbl::CargoCrateRow,
+        git_tbl::GitRepoId,
+        upkg_binaries_tbl::UpkgBinaryRow,
+        upkg_keywords_tbl::UpkgKeywordRow,
+        upkg_tbl::{EMPTY_SCOPE, PM_CARGO, UpkgRow, UpkgRowPk},
+    },
     welds_extras::MigraTable,
 };
 use upac_tracing::{AppService, start_child_span};

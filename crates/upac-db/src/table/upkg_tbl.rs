@@ -6,8 +6,7 @@ use welds::{
     query::builder::QueryBuilder,
 };
 
-use crate::git::GitRepoId;
-use crate::{db_column_types::Ymdh, welds_extras::MigraTable};
+use crate::{db_column_types::Ymdh, table::git_tbl::GitRepoId, welds_extras::MigraTable};
 
 pub const EMPTY_SCOPE: &str = "~";
 pub const PM_CARGO: &str = "cargo";
