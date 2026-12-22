@@ -7,7 +7,17 @@ fluent-io.path = "../fluent-io"
 upac-db.path = "crates/upac-db"
 upac-tracing.path = "crates/upac-tracing"
 
+fastrace = "0.7"
 jiff = { version = "1.1.1", features = ["serde"] }
+salvo = { version = "1.3.0", default-features = false, features = [
+    "catcher-json",
+    "http1",
+    "http2",
+    "matched-path",
+    "oapi",
+    "routing-regex",
+    "server",
+] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.9.0", features = ["runtime-tokio"] }

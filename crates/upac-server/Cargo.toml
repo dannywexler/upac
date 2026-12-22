@@ -1,0 +1,15 @@
+[package]
+name = "upac-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+upac-db.workspace = true
+upac-tracing.workspace = true
+
+fastrace = { workspace = true, features = ["enable"] }
+jiff.workspace = true
+salvo.workspace = true
+serde.workspace = true
+tokio.workspace = true

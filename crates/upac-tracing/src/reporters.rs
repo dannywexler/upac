@@ -1,14 +1,17 @@
-use fastrace::collector::Reporter;
+use fastrace::collector::{Reporter, SpanRecord};
 
-use crate::SERVICE_NAME_KEY;
+use crate::{SERVICE_NAME_KEY, SKIP_THIS_SPAN};
 
 pub struct SimpleConsoleSpanReporter;
 
 impl Reporter for SimpleConsoleSpanReporter {
-    fn report(&mut self, spans: Vec<fastrace::prelude::SpanRecord>) {
+    fn report(&mut self, spans: Vec<SpanRecord>) {
         let mut sorted_spans = spans;
         sorted_spans.sort_by_key(|k| k.begin_time_unix_ns);
         for span in sorted_spans {
+            if span.name == SKIP_THIS_SPAN {
+                continue;
+            }
             let prefix = if span.parent_id.0 == 0 {
                 "ROOT"
             } else {
@@ -24,11 +27,13 @@ impl Reporter for SimpleConsoleSpanReporter {
             let span_name = span.name;
             let human_duration = humanize_nanos(span.duration_ns);
             println!("{prefix} {service_name} {span_name}  took {human_duration}");
-            for property in span.properties {
+            let mut sorted_properties = span.properties;
+            sorted_properties.sort_by_key(|prop| prop.0.to_string());
+            for property in sorted_properties {
                 if property.0 == SERVICE_NAME_KEY {
                     continue;
                 }
-                println!("      {}: {}", property.0, property.1);
+                println!("       {}: {}", property.0, property.1);
             }
         }
     }
