@@ -3976,6 +3976,7 @@ dependencies = [
  "jiff 1.1.1",
  "salvo",
  "serde",
+ "serde_json",
  "tokio",
  "upac-db",
  "upac-tracing",

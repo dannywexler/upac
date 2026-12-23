@@ -1,21 +1,25 @@
 use welds::{check::Issue, migrations::MigrationFn};
 
 use crate::{
+    db_connections::get_primary_db_conn,
     table::{
-        cargo_tbl::CargoCrateRow, git_tbl::GitRepoRow, upkg_binaries_tbl::UpkgBinaryRow,
+        git_tbl::GitRepoRow, upkg_binaries_tbl::UpkgBinaryRow,
         upkg_keywords_tbl::UpkgKeywordRow, upkg_tbl::UpkgRow,
     },
-    welds_extras::{MigraTable, get_primary_db_conn},
+    welds_extras::MigraTable,
 };
 
 pub const HTTP_PREFIX: &str = "http://";
 pub const HTTPS_PREFIX: &str = "https://";
 
-const DB_NEWTYPE_COLUMNS: &[(&str, &str)] = &[("Ymdh", "INTEGER"), ("GitRepoId", "TEXT")];
+const DB_NEWTYPE_COLUMNS: &[(&str, &str)] = &[
+    ("GitRepoId", "TEXT"),
+    ("UpkgId", "TEXT"),
+    ("Ymdh", "INTEGER"),
+];
 
 pub async fn db_sync() {
     let migration_fns: Vec<MigrationFn> = vec![
-        CargoCrateRow::migration_create,
         GitRepoRow::migration_create,
         UpkgBinaryRow::migration_create,
         UpkgKeywordRow::migration_create,
@@ -28,7 +32,6 @@ pub async fn db_sync() {
         .expect("Can migrate successfully to primary db");
 
     let all_issues: Vec<Issue> = [
-        CargoCrateRow::migration_issues().await,
         GitRepoRow::migration_issues().await,
         UpkgBinaryRow::migration_issues().await,
         UpkgKeywordRow::migration_issues().await,

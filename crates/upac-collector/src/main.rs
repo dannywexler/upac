@@ -14,4 +14,5 @@ async fn main() {
         fastrace::flush();
         panic!("ERROR collecting!\n{collect_err}");
     });
+    fastrace::flush();
 }

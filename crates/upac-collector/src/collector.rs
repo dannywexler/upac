@@ -2,7 +2,6 @@ use std::{fmt::Display, sync::LazyLock};
 
 use fluent_io::{command::OuchBinary, folder::Folder};
 use upac_db::db_sync;
-use upac_tracing::{AppService, start_root_span};
 
 use crate::collect_cargo::collect_cargo;
 
@@ -25,11 +24,11 @@ impl<T, E: Display> CollectableResult<T> for Result<T, E> {
 }
 
 pub async fn collect_all() -> CollectResult {
-    let (_span, _guard) = start_root_span(AppService::Collect, "everything");
     println!("Hello from upac-collector");
     println!("Data folder: {}", *DATA_FOLDER);
     db_sync().await;
     collect_cargo().await?;
 
+    fastrace::flush();
     Ok(())
 }

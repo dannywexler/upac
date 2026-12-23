@@ -12,4 +12,5 @@ fastrace = { workspace = true, features = ["enable"] }
 jiff.workspace = true
 salvo.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 tokio.workspace = true

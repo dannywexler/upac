@@ -13,11 +13,11 @@ use upac_db::{
         git_tbl::GitRepoId,
         upkg_binaries_tbl::UpkgBinaryRow,
         upkg_keywords_tbl::UpkgKeywordRow,
-        upkg_tbl::{EMPTY_SCOPE, PM_CARGO, UpkgRow, UpkgRowPk},
+        upkg_tbl::{UpkgId, UpkgRow},
     },
     welds_extras::MigraTable,
 };
-use upac_tracing::{AppService, start_child_span};
+use upac_tracing::{AppService, start_child_span, start_root_span};
 
 use crate::{CollectResult, CollectableResult, DATA_FOLDER, OUCH};
 
@@ -34,9 +34,11 @@ static CARGO_DUMP_FILE: LazyLock<FluentFile> = LazyLock::new(|| {
 const CARGO_DUMP_URL: &str = "https://static.crates.io/db-dump.tar.gz";
 
 pub async fn collect_cargo() -> CollectResult {
+    let (_span, _guard) = start_root_span(AppService::Collect, "Cargo");
     download_crates_dump().await?;
     extract_crates_dump()?;
     collect_crates().await?;
+    fastrace::flush();
     Ok(())
 }
 
@@ -126,7 +128,7 @@ async fn collect_crates() -> CollectResult {
         let recent_downloads =
             *crate_recent_downloads_map.get(&dump_crate.id).unwrap_or(&0);
 
-        let has_library = matching_version
+        let is_library = matching_version
             .has_lib
             .as_ref()
             .is_some_and(|has_lib| has_lib == "t");
@@ -150,38 +152,28 @@ async fn collect_crates() -> CollectResult {
         let repository_id = dump_crate
             .repository
             .and_then(|item| item.parse::<GitRepoId>().ok());
-
-        let upkg_row = UpkgRow {
-            pm: PM_CARGO.to_string(),
-            scope: EMPTY_SCOPE.to_string(),
-            name: dump_crate.name.clone(),
+        let upkg_id = UpkgId::cargo(dump_crate.name.clone());
+        let crate_row = CargoCrateRow {
             date_updated: dump_crate.updated_at.into(),
             description,
             documentation_url: normalize_cargo_url(dump_crate.documentation),
             homepage_url: normalize_cargo_url(dump_crate.homepage),
             repository_id,
             version: matching_version.num.clone(),
-        };
-        let upkgpk = UpkgRowPk::cargo(dump_crate.name.clone());
-        UpkgRow::upsert(upkgpk.clone(), upkg_row).await.err_msg()?;
-
-        let crate_row = CargoCrateRow {
             name: dump_crate.name.clone(),
             all_time_downloads,
             date_created: dump_crate.created_at.into(),
             has_binary: !binary_names.is_empty(),
-            has_library,
+            is_library,
             recent_downloads,
         };
-        CargoCrateRow::upsert(dump_crate.name.clone(), crate_row.clone())
+        UpkgRow::upsert(upkg_id.clone(), crate_row)
             .await
             .err_msg()?;
 
         for binary_name in binary_names {
             let bin = UpkgBinaryRow {
-                pm: PM_CARGO.to_string(),
-                scope: EMPTY_SCOPE.to_string(),
-                upkg_name: dump_crate.name.clone(),
+                upkg_id: upkg_id.clone(),
                 binary_name,
             };
             UpkgBinaryRow::upsert(bin.clone(), bin).await.err_msg()?;
@@ -189,18 +181,14 @@ async fn collect_crates() -> CollectResult {
 
         for keyword_name in parse_multi_values(&matching_version.categories) {
             let kw = UpkgKeywordRow {
-                pm: PM_CARGO.to_string(),
-                scope: EMPTY_SCOPE.to_string(),
-                upkg_name: dump_crate.name.clone(),
+                upkg_id: upkg_id.clone(),
                 keyword_name,
             };
             UpkgKeywordRow::upsert(kw.clone(), kw).await.err_msg()?;
         }
         for keyword_name in parse_multi_values(&matching_version.keywords) {
             let kw = UpkgKeywordRow {
-                pm: PM_CARGO.to_string(),
-                scope: EMPTY_SCOPE.to_string(),
-                upkg_name: dump_crate.name.clone(),
+                upkg_id: upkg_id.clone(),
                 keyword_name,
             };
             UpkgKeywordRow::upsert(kw.clone(), kw).await.err_msg()?;
