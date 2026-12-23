@@ -131,6 +131,10 @@ async fn collect_crates() -> CollectResult {
             &matching_version.bin_names.clone().unwrap_or("{}".into()),
         )
         .collect();
+        let has_binary = !binary_names.is_empty();
+
+        let mut categories = parse_multi_values(&matching_version.categories);
+        let mut keywords = parse_multi_values(&matching_version.keywords);
 
         let description = if let Some(descrip) = dump_crate.description {
             let desc = descrip.trim();
@@ -148,43 +152,40 @@ async fn collect_crates() -> CollectResult {
             .and_then(|item| item.parse::<GitRepoId>().ok());
 
         let crate_row = CargoCrateRow {
+            all_time_downloads,
+            binary_01: binary_names.first().map(|item| item.to_owned()),
+            binary_02: binary_names.get(1).map(|item| item.to_owned()),
+            binary_03: binary_names.get(2).map(|item| item.to_owned()),
+            binary_04: binary_names.get(3).map(|item| item.to_owned()),
+            binary_05: binary_names.get(4).map(|item| item.to_owned()),
+            binary_06: binary_names.get(5).map(|item| item.to_owned()),
+            binary_07: binary_names.get(6).map(|item| item.to_owned()),
+            binary_08: binary_names.get(7).map(|item| item.to_owned()),
+            binary_09: binary_names.get(8).map(|item| item.to_owned()),
+            binary_10: binary_names.get(9).map(|item| item.to_owned()),
+            category_1: categories.next(),
+            category_2: categories.next(),
+            category_3: categories.next(),
+            category_4: categories.next(),
+            category_5: categories.next(),
+            date_created: dump_crate.created_at.into(),
             date_updated: dump_crate.updated_at.into(),
             description,
             documentation_url: normalize_cargo_url(dump_crate.documentation),
+            has_binary,
             homepage_url: normalize_cargo_url(dump_crate.homepage),
+            is_library,
+            keyword_1: keywords.next(),
+            keyword_2: keywords.next(),
+            keyword_3: keywords.next(),
+            keyword_4: keywords.next(),
+            keyword_5: keywords.next(),
+            name: dump_crate.name.clone(),
+            recent_downloads,
             repository_id,
             version: matching_version.num.clone(),
-            name: dump_crate.name.clone(),
-            all_time_downloads,
-            date_created: dump_crate.created_at.into(),
-            has_binary: !binary_names.is_empty(),
-            is_library,
-            recent_downloads,
         };
         UpkgRow::upsert(crate_row).await.err_msg()?;
-
-        // for binary_name in binary_names {
-        //     let bin = UpkgBinaryRow {
-        //         upkg_id: upkg_id.clone(),
-        //         binary_name,
-        //     };
-        //     UpkgBinaryRow::upsert(bin.clone(), bin).await.err_msg()?;
-        // }
-        //
-        // for keyword_name in parse_multi_values(&matching_version.categories) {
-        //     let kw = UpkgKeywordRow {
-        //         upkg_id: upkg_id.clone(),
-        //         keyword_name,
-        //     };
-        //     UpkgKeywordRow::upsert(kw.clone(), kw).await.err_msg()?;
-        // }
-        // for keyword_name in parse_multi_values(&matching_version.keywords) {
-        //     let kw = UpkgKeywordRow {
-        //         upkg_id: upkg_id.clone(),
-        //         keyword_name,
-        //     };
-        //     UpkgKeywordRow::upsert(kw.clone(), kw).await.err_msg()?;
-        // }
 
         if index % 40_000 == 0 {
             println!("Processed crate {index}");

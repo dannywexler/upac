@@ -53,6 +53,16 @@ pub struct UpkgRow {
     #[welds(primary_key)]
     pub upkg_id: UpkgId,
 
+    pub binary_01: Option<String>,
+    pub binary_02: Option<String>,
+    pub binary_03: Option<String>,
+    pub binary_04: Option<String>,
+    pub binary_05: Option<String>,
+    pub binary_06: Option<String>,
+    pub binary_07: Option<String>,
+    pub binary_08: Option<String>,
+    pub binary_09: Option<String>,
+    pub binary_10: Option<String>,
     pub date_created: Option<Ymdh>,
     pub date_updated: Ymdh,
     pub description: Option<String>,
@@ -60,6 +70,16 @@ pub struct UpkgRow {
     pub has_binary: bool,
     pub homepage_url: Option<String>,
     pub is_library: bool,
+    pub keyword_01: Option<String>,
+    pub keyword_02: Option<String>,
+    pub keyword_03: Option<String>,
+    pub keyword_04: Option<String>,
+    pub keyword_05: Option<String>,
+    pub keyword_06: Option<String>,
+    pub keyword_07: Option<String>,
+    pub keyword_08: Option<String>,
+    pub keyword_09: Option<String>,
+    pub keyword_10: Option<String>,
     pub repository_id: Option<GitRepoId>,
     pub version: String,
 
@@ -72,6 +92,16 @@ impl MigraTable<UpkgRow> for UpkgRow {
     fn migration_create(_state: &TableState) -> welds::errors::Result<MigrationStep> {
         let tbl = create_table(Self::table_name())
             .id(|c| c("upkg_id", Type::String))
+            .column(|c| c("binary_01", Type::String).is_null())
+            .column(|c| c("binary_02", Type::String).is_null())
+            .column(|c| c("binary_03", Type::String).is_null())
+            .column(|c| c("binary_04", Type::String).is_null())
+            .column(|c| c("binary_05", Type::String).is_null())
+            .column(|c| c("binary_06", Type::String).is_null())
+            .column(|c| c("binary_07", Type::String).is_null())
+            .column(|c| c("binary_08", Type::String).is_null())
+            .column(|c| c("binary_09", Type::String).is_null())
+            .column(|c| c("binary_10", Type::String).is_null())
             .column(|c| c("date_created", Type::Int).is_null())
             .column(|c| c("date_updated", Type::Int))
             .column(|c| c("description", Type::String).is_null())
@@ -79,6 +109,16 @@ impl MigraTable<UpkgRow> for UpkgRow {
             .column(|c| c("has_binary", Type::Bool))
             .column(|c| c("homepage_url", Type::String).is_null())
             .column(|c| c("is_library", Type::Bool))
+            .column(|c| c("keyword_01", Type::String).is_null())
+            .column(|c| c("keyword_02", Type::String).is_null())
+            .column(|c| c("keyword_03", Type::String).is_null())
+            .column(|c| c("keyword_04", Type::String).is_null())
+            .column(|c| c("keyword_05", Type::String).is_null())
+            .column(|c| c("keyword_06", Type::String).is_null())
+            .column(|c| c("keyword_07", Type::String).is_null())
+            .column(|c| c("keyword_08", Type::String).is_null())
+            .column(|c| c("keyword_09", Type::String).is_null())
+            .column(|c| c("keyword_10", Type::String).is_null())
             .column(|c| c("repository_id", Type::String).is_null())
             .column(|c| c("version", Type::String))
             .column(|c| c("cargo_all_time_downloads", Type::IntBig).is_null())
