@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+upac-tracing.workspace = true
+
+fastrace.workspace = true
 jiff.workspace = true
 serde.workspace = true
 sqlx.workspace = true

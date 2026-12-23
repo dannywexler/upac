@@ -90,7 +90,7 @@ pub struct UpkgRow {
 
 impl MigraTable<UpkgRow> for UpkgRow {
     fn migration_create(_state: &TableState) -> welds::errors::Result<MigrationStep> {
-        let tbl = create_table(Self::table_name())
+        let tbl = create_table(Self::table_id())
             .id(|c| c("upkg_id", Type::String))
             .column(|c| c("binary_01", Type::String).is_null())
             .column(|c| c("binary_02", Type::String).is_null())

@@ -6,7 +6,7 @@ use upac_tracing::SimpleConsoleSpanReporter;
 #[tokio::main]
 async fn main() {
     fastrace::set_reporter(
-        SimpleConsoleSpanReporter,
+        SimpleConsoleSpanReporter::for_collector(),
         fastrace::collector::Config::default(),
     );
 

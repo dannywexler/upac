@@ -103,7 +103,7 @@ pub struct GitRepoRow {
 
 impl MigraTable<GitRepoRow> for GitRepoRow {
     fn migration_create(_state: &TableState) -> welds::errors::Result<MigrationStep> {
-        let tbl = create_table(Self::table_name())
+        let tbl = create_table(Self::table_id())
             .id(|c| c("id", Type::String))
             .column(|c| c("date_created", Type::Int))
             .column(|c| c("date_pushed", Type::Int).is_null())

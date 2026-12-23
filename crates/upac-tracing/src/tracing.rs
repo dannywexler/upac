@@ -35,13 +35,30 @@ pub struct AppSpan {
 }
 
 impl AppSpan {
-    pub fn add_attr(
-        &mut self,
+    pub fn add_attr(&self, key: impl AsRef<str>, value: impl Into<serde_json::Value>) {
+        self.inner
+            .add_property(|| (key.as_ref().to_string(), value.into().to_string()));
+    }
+
+    pub fn collect_attr(
+        &self,
         key: impl AsRef<str>,
         value: impl Into<serde_json::Value>,
     ) {
-        self.inner
-            .add_property(|| (key.as_ref().to_string(), value.into().to_string()));
+        let prefix = "collect.";
+        let key = key.as_ref().trim_start_matches(prefix);
+        self.add_attr(format!("{}{}", prefix, key), value);
+    }
+
+    pub fn db_attr(&self, key: impl AsRef<str>, value: impl Into<serde_json::Value>) {
+        let prefix = "db.";
+        let key = key.as_ref().trim_start_matches(prefix);
+        self.add_attr(format!("{}{}", prefix, key), value);
+    }
+
+    pub fn db_primary_key(&self, column_name: String, value: impl Display) {
+        self.db_attr("primary_key.column", column_name);
+        self.db_attr("primary_key.value", value.to_string());
     }
 }
 

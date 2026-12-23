@@ -1,9 +1,12 @@
+use std::fmt::Display;
+
+use upac_tracing::{AppService, AppSpan, start_child_span};
 use welds::{check::Issue, migrations::MigrationFn};
 
 use crate::{
     db_connections::get_primary_db_conn,
     table::{git_tbl::GitRepoRow, upkg_tbl::UpkgRow},
-    welds_extras::MigraTable,
+    welds_extras::{MigraTable, TableName},
 };
 
 pub const HTTP_PREFIX: &str = "http://";
@@ -14,6 +17,58 @@ const DB_NEWTYPE_COLUMNS: &[(&str, &str)] = &[
     ("UpkgId", "TEXT"),
     ("Ymdh", "INTEGER"),
 ];
+
+#[derive(Debug)]
+pub enum DbOp {
+    Get,
+    Insert,
+    Update,
+    Upsert,
+}
+
+impl Display for DbOp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let msg = match self {
+            DbOp::Get => "Get",
+            DbOp::Insert => "Insert",
+            DbOp::Update => "Update",
+            DbOp::Upsert => "Upsert",
+        };
+        f.write_str(msg)
+    }
+}
+
+#[derive(Debug)]
+pub enum UpsertOutcome {
+    Inserted,
+    Updated,
+    Equal,
+}
+
+impl Display for UpsertOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let msg = match self {
+            UpsertOutcome::Inserted => "Inserted",
+            UpsertOutcome::Updated => "Updated",
+            UpsertOutcome::Equal => "Equal",
+        };
+        f.write_str(msg)
+    }
+}
+
+pub fn start_db_span(
+    db_op: DbOp,
+    table_name: TableName,
+    span_name: impl AsRef<str>,
+) -> AppSpan {
+    let sp = start_child_span(
+        AppService::Db,
+        format!("{} {} {}", db_op, table_name, span_name.as_ref()),
+    );
+    sp.db_attr("op", db_op.to_string());
+    sp.db_attr("table", table_name.to_string());
+    sp
+}
 
 pub async fn db_sync() {
     let migration_fns: Vec<MigrationFn> =

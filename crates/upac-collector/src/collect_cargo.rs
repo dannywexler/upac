@@ -7,7 +7,7 @@ use fluent_io::{
 use jiff::Timestamp;
 use serde::Deserialize;
 use upac_db::{
-    normalize_url,
+    UpsertOutcome, normalize_url,
     table::{cargo_tbl::CargoCrateRow, git_tbl::GitRepoId, upkg_tbl::UpkgRow},
     welds_extras::CrudTable,
 };
@@ -37,13 +37,14 @@ pub async fn collect_cargo() -> CollectResult {
 }
 
 async fn download_crates_dump() -> CollectResult {
-    _ = start_child_span(AppService::Download, "Cargo crates dump");
+    let _sp = start_child_span(AppService::Download, "Cargo crates dump");
     CARGO_DUMP_FILE.download(CARGO_DUMP_URL).await.err_msg()?;
+    println!("downloaded crates dump");
     Ok(())
 }
 
 fn extract_crates_dump() -> CollectResult {
-    _ = start_child_span(AppService::Extract, "Cargo crates dump file");
+    let _sp = start_child_span(AppService::Extract, "Cargo crates dump file");
     CARGO_DUMP_FILE
         .archive_decompress(OUCH.clone(), CARGO_DUMP_FOLDER.clone())
         .err_msg()?;
@@ -54,15 +55,19 @@ fn extract_crates_dump() -> CollectResult {
             .move_to(&csv_file.with_folder(CARGO_DATA_FOLDER.clone()))
             .err_msg()?;
     }
+    println!("extracted crates dump");
     Ok(())
 }
 
 async fn collect_crates() -> CollectResult {
-    let mut span = start_child_span(AppService::Collect, "Cargo crates");
+    let span = start_child_span(AppService::Collect, "Cargo crates");
     let mut crate_all_time_downloads_map = HashMap::<i64, i64>::new();
     let mut crate_recent_downloads_map = HashMap::<i64, i64>::new();
     let mut crate_version_map = HashMap::<i64, DumpVersion>::new();
     let mut version_downloads_map = HashMap::<i64, i64>::new();
+    let mut total_inserted: u64 = 0;
+    let mut total_updated: u64 = 0;
+    let mut total_equal: u64 = 0;
 
     for version_download_item in
         FluentFile::new_with_ext(CARGO_DATA_FOLDER.clone(), "version_downloads", "csv")
@@ -103,7 +108,6 @@ async fn collect_crates() -> CollectResult {
     }
     println!("collected versions");
 
-    let mut total_crates: u64 = 0;
     for (index, dump_crate) in
         FluentFile::new_with_ext(CARGO_DATA_FOLDER.clone(), "crates", "csv")
             .read_to_structs::<DumpCrate>()
@@ -185,15 +189,24 @@ async fn collect_crates() -> CollectResult {
             repository_id,
             version: matching_version.num.clone(),
         };
-        UpkgRow::upsert(crate_row).await.err_msg()?;
+
+        let outcome = UpkgRow::upsert(crate_row.clone()).await.err_msg()?;
+        match outcome {
+            UpsertOutcome::Inserted => total_inserted += 1,
+            UpsertOutcome::Updated => total_updated += 1,
+            UpsertOutcome::Equal => total_equal += 1,
+        };
 
         if index % 40_000 == 0 {
             println!("Processed crate {index}");
             // println!("{crate_row:#?}")
         }
-        total_crates += 1;
     }
-    span.add_attr("collected_cargo_crates", total_crates);
+    let total_crates = total_inserted + total_updated + total_equal;
+    span.collect_attr("cargo.total_inserted", total_inserted);
+    span.collect_attr("cargo.total_updated", total_updated);
+    span.collect_attr("cargo.total_equal", total_equal);
+    span.collect_attr("collect.cargo.total_crates", total_crates);
 
     Ok(())
 }

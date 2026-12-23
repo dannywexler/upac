@@ -12,7 +12,7 @@ const OAPI_JSON_PATH: &str = "openapi.json";
 pub async fn start_server() {
     let port = std::env::var("PORT").unwrap_or("8765".into());
     fastrace::set_reporter(
-        SimpleConsoleSpanReporter,
+        SimpleConsoleSpanReporter::for_server(),
         fastrace::collector::Config::default(),
     );
     let root_router = Router::new()

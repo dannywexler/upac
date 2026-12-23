@@ -1,8 +1,24 @@
 use fastrace::collector::{Reporter, SpanRecord};
 
-use crate::{SERVICE_NAME_KEY, SKIP_THIS_SPAN};
+use crate::{AppService, SERVICE_NAME_KEY, SKIP_THIS_SPAN};
 
-pub struct SimpleConsoleSpanReporter;
+pub struct SimpleConsoleSpanReporter {
+    in_collection_mode: bool,
+}
+
+impl SimpleConsoleSpanReporter {
+    pub fn for_collector() -> Self {
+        SimpleConsoleSpanReporter {
+            in_collection_mode: true,
+        }
+    }
+
+    pub fn for_server() -> Self {
+        SimpleConsoleSpanReporter {
+            in_collection_mode: true,
+        }
+    }
+}
 
 impl Reporter for SimpleConsoleSpanReporter {
     fn report(&mut self, spans: Vec<SpanRecord>) {
@@ -12,6 +28,7 @@ impl Reporter for SimpleConsoleSpanReporter {
             if span.name == SKIP_THIS_SPAN {
                 continue;
             }
+
             let prefix = if span.parent_id.0 == 0 {
                 "ROOT"
             } else {
@@ -24,6 +41,9 @@ impl Reporter for SimpleConsoleSpanReporter {
                 .unwrap_or_else(|| panic!("Span was missing {SERVICE_NAME_KEY} attr!"))
                 .1
                 .to_string();
+            if self.in_collection_mode && service_name == AppService::Db.to_string() {
+                continue;
+            }
             let span_name = span.name;
             let human_duration = humanize_nanos(span.duration_ns);
             println!("{prefix} {service_name} {span_name}  took {human_duration}");
