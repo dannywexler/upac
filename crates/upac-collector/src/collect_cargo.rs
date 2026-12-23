@@ -8,14 +8,8 @@ use jiff::Timestamp;
 use serde::Deserialize;
 use upac_db::{
     normalize_url,
-    table::{
-        cargo_tbl::CargoCrateRow,
-        git_tbl::GitRepoId,
-        upkg_binaries_tbl::UpkgBinaryRow,
-        upkg_keywords_tbl::UpkgKeywordRow,
-        upkg_tbl::{UpkgId, UpkgRow},
-    },
-    welds_extras::MigraTable,
+    table::{cargo_tbl::CargoCrateRow, git_tbl::GitRepoId, upkg_tbl::UpkgRow},
+    welds_extras::CrudTable,
 };
 use upac_tracing::{AppService, start_child_span, start_root_span};
 
@@ -152,7 +146,7 @@ async fn collect_crates() -> CollectResult {
         let repository_id = dump_crate
             .repository
             .and_then(|item| item.parse::<GitRepoId>().ok());
-        let upkg_id = UpkgId::cargo(dump_crate.name.clone());
+
         let crate_row = CargoCrateRow {
             date_updated: dump_crate.updated_at.into(),
             description,
@@ -167,32 +161,30 @@ async fn collect_crates() -> CollectResult {
             is_library,
             recent_downloads,
         };
-        UpkgRow::upsert(upkg_id.clone(), crate_row)
-            .await
-            .err_msg()?;
+        UpkgRow::upsert(crate_row).await.err_msg()?;
 
-        for binary_name in binary_names {
-            let bin = UpkgBinaryRow {
-                upkg_id: upkg_id.clone(),
-                binary_name,
-            };
-            UpkgBinaryRow::upsert(bin.clone(), bin).await.err_msg()?;
-        }
-
-        for keyword_name in parse_multi_values(&matching_version.categories) {
-            let kw = UpkgKeywordRow {
-                upkg_id: upkg_id.clone(),
-                keyword_name,
-            };
-            UpkgKeywordRow::upsert(kw.clone(), kw).await.err_msg()?;
-        }
-        for keyword_name in parse_multi_values(&matching_version.keywords) {
-            let kw = UpkgKeywordRow {
-                upkg_id: upkg_id.clone(),
-                keyword_name,
-            };
-            UpkgKeywordRow::upsert(kw.clone(), kw).await.err_msg()?;
-        }
+        // for binary_name in binary_names {
+        //     let bin = UpkgBinaryRow {
+        //         upkg_id: upkg_id.clone(),
+        //         binary_name,
+        //     };
+        //     UpkgBinaryRow::upsert(bin.clone(), bin).await.err_msg()?;
+        // }
+        //
+        // for keyword_name in parse_multi_values(&matching_version.categories) {
+        //     let kw = UpkgKeywordRow {
+        //         upkg_id: upkg_id.clone(),
+        //         keyword_name,
+        //     };
+        //     UpkgKeywordRow::upsert(kw.clone(), kw).await.err_msg()?;
+        // }
+        // for keyword_name in parse_multi_values(&matching_version.keywords) {
+        //     let kw = UpkgKeywordRow {
+        //         upkg_id: upkg_id.clone(),
+        //         keyword_name,
+        //     };
+        //     UpkgKeywordRow::upsert(kw.clone(), kw).await.err_msg()?;
+        // }
 
         if index % 40_000 == 0 {
             println!("Processed crate {index}");

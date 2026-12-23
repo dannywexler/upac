@@ -1,6 +1,7 @@
 #![allow(async_fn_in_trait)]
 
-use std::fmt::{Debug, Display};
+use serde::Serialize;
+use std::fmt::Debug;
 use welds::{
     Row, WeldsError,
     check::Issue,
@@ -16,7 +17,7 @@ use welds::{
 
 use crate::db_connections::{get_primary_db_conn, get_read_db_conn, get_replica_db_conn};
 
-pub trait MigraTable<Tbl, PK>
+pub trait MigraTable<Tbl>
 where
     Tbl: HasSchema
         + AfterCreate
@@ -27,6 +28,7 @@ where
         + ColumnDefaultCheck
         + Debug
         + PartialEq
+        + Serialize
         + PrimaryKeyValue
         + Send
         + TryFrom<Row>
@@ -34,7 +36,6 @@ where
         + WriteToArgs,
     <Tbl as HasSchema>::Schema: TableInfo + TableColumns,
     WeldsError: From<<Tbl as TryFrom<Row>>::Error>,
-    PK: Clone + Debug + Display,
 {
     fn table_name() -> String {
         <Tbl::Schema>::identifier().join(".")
@@ -66,10 +67,34 @@ where
         }
         Vec::new()
     }
+}
 
-    fn find_self(primary_key: PK) -> QueryBuilder<Tbl>;
+pub trait CrudTable<Tbl>
+where
+    Tbl: HasSchema
+        + AfterCreate
+        + AfterUpdate
+        + BeforeCreate
+        + BeforeUpdate
+        + Clone
+        + ColumnDefaultCheck
+        + Debug
+        + PartialEq
+        + PrimaryKeyValue
+        + Send
+        + TryFrom<Row>
+        + UpdateFromRow
+        + WriteToArgs,
+    <Tbl as HasSchema>::Schema: TableInfo + TableColumns,
+    WeldsError: From<<Tbl as TryFrom<Row>>::Error>,
+{
+    fn find_self(
+        primary_key: <Tbl as PrimaryKeyValue>::PrimaryKeyType,
+    ) -> QueryBuilder<Tbl>;
 
-    async fn get(primary_key: PK) -> Result<Option<DbState<Tbl>>, WeldsError> {
+    async fn get(
+        primary_key: <Tbl as PrimaryKeyValue>::PrimaryKeyType,
+    ) -> Result<Option<DbState<Tbl>>, WeldsError> {
         Self::find_self(primary_key)
             .fetch_one_optional(&get_read_db_conn().await)
             .await
@@ -103,13 +128,10 @@ where
         Ok(())
     }
 
-    async fn upsert(
-        primary_key: PK,
-        new_item: impl Into<Tbl>,
-    ) -> Result<bool, WeldsError> {
+    async fn upsert(new_item: impl Into<Tbl>) -> Result<bool, WeldsError> {
         let new_item = new_item.into();
 
-        if let Some(existing_item) = Self::get(primary_key.clone()).await? {
+        if let Some(existing_item) = Self::get(new_item.primary_key_value()).await? {
             if new_item == existing_item.into_inner() {
                 return Ok(false);
             } else {
@@ -131,7 +153,17 @@ pub trait OrderableNewType<T> {
 macro_rules! numeric_newtype_column {
     ($name:ident, $inner:ty) => {
         #[derive(
-            Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, sqlx::Type,
+            Debug,
+            Default,
+            Clone,
+            Copy,
+            PartialEq,
+            Eq,
+            PartialOrd,
+            Ord,
+            serde::Serialize,
+            serde::Deserialize,
+            sqlx::Type,
         )]
         #[sqlx(transparent)]
         pub struct $name($inner);

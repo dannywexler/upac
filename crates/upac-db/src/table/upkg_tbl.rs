@@ -1,24 +1,24 @@
 use std::fmt::Display;
 
+use serde::Serialize;
 use welds::{
     WeldsModel,
     migrations::{MigrationStep, TableState, create_table, types::Type},
+    model_traits::PrimaryKeyValue,
     query::builder::QueryBuilder,
 };
 
 use crate::{
     db_column_types::Ymdh,
-    table::{
-        git_tbl::{GitRepoId, GitRepoRow},
-        upkg_binaries_tbl::UpkgBinaryRow,
-        upkg_keywords_tbl::UpkgKeywordRow,
-    },
-    welds_extras::MigraTable,
+    table::git_tbl::{GitRepoId, GitRepoRow},
+    welds_extras::{CrudTable, MigraTable},
 };
 
 const ID_DELIMETER: &str = ":";
 
-#[derive(Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, sqlx::Type)]
+#[derive(
+    Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, sqlx::Type,
+)]
 #[sqlx(transparent)]
 pub struct UpkgId(String);
 
@@ -44,11 +44,11 @@ impl Display for UpkgId {
     }
 }
 
-#[derive(Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, WeldsModel)]
+#[derive(
+    Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, WeldsModel,
+)]
 #[welds(table = "upkgs")]
 #[welds(BelongsTo(git_repo, GitRepoRow, "repository_id"))]
-#[welds(HasMany(keywords, UpkgKeywordRow, "upkg_id"))]
-#[welds(HasMany(binaries, UpkgBinaryRow, "upkg_id"))]
 pub struct UpkgRow {
     #[welds(primary_key)]
     pub upkg_id: UpkgId,
@@ -68,7 +68,7 @@ pub struct UpkgRow {
     pub cargo_recent_downloads: Option<i64>,
 }
 
-impl MigraTable<UpkgRow, UpkgId> for UpkgRow {
+impl MigraTable<UpkgRow> for UpkgRow {
     fn migration_create(_state: &TableState) -> welds::errors::Result<MigrationStep> {
         let tbl = create_table(Self::table_name())
             .id(|c| c("upkg_id", Type::String))
@@ -89,8 +89,12 @@ impl MigraTable<UpkgRow, UpkgId> for UpkgRow {
             tbl,
         ))
     }
+}
 
-    fn find_self(upkg_id: UpkgId) -> QueryBuilder<UpkgRow> {
-        UpkgRow::where_col(|c| c.upkg_id.equal(upkg_id.clone()))
+impl CrudTable<UpkgRow> for UpkgRow {
+    fn find_self(
+        primary_key: <UpkgRow as PrimaryKeyValue>::PrimaryKeyType,
+    ) -> QueryBuilder<UpkgRow> {
+        UpkgRow::where_col(|c| c.upkg_id.equal(primary_key.clone()))
     }
 }

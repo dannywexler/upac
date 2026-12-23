@@ -3963,6 +3963,7 @@ name = "upac-db"
 version = "0.1.0"
 dependencies = [
  "jiff 1.1.1",
+ "serde",
  "sqlx",
  "tokio",
  "welds",

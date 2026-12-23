@@ -1,4 +1,4 @@
-use jiff::Timestamp;
+use serde::Serialize;
 
 use crate::{
     db_column_types::Ymdh,
@@ -8,6 +8,7 @@ use crate::{
     },
 };
 
+#[derive(Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct CargoCrateRow {
     pub name: String,
 
@@ -59,21 +60,21 @@ impl From<CargoCrateRow> for UpkgRow {
     }
 }
 
-#[derive(Debug)]
-pub struct CargoCrateInfo {
-    pub name: String,
-
-    pub all_time_downloads: i64,
-    pub binaries: Vec<String>,
-    pub date_created: Timestamp,
-    pub date_updated: Timestamp,
-    pub description: Option<String>,
-    pub documentation_url: Option<String>,
-    // pub git_repo: Option<GitRepoRow>,
-    pub has_binary: bool,
-    pub homepage_url: Option<String>,
-    pub is_library: bool,
-    pub keywords: Vec<String>,
-    pub recent_downloads: i64,
-    pub version: String,
-}
+// #[derive(Debug)]
+// pub struct CargoCrateInfo {
+//     pub name: String,
+//
+//     pub all_time_downloads: i64,
+//     pub binaries: Vec<String>,
+//     pub date_created: Timestamp,
+//     pub date_updated: Timestamp,
+//     pub description: Option<String>,
+//     pub documentation_url: Option<String>,
+//     // pub git_repo: Option<GitRepoRow>,
+//     pub has_binary: bool,
+//     pub homepage_url: Option<String>,
+//     pub is_library: bool,
+//     pub keywords: Vec<String>,
+//     pub recent_downloads: i64,
+//     pub version: String,
+// }

@@ -2,10 +2,7 @@ use welds::{check::Issue, migrations::MigrationFn};
 
 use crate::{
     db_connections::get_primary_db_conn,
-    table::{
-        git_tbl::GitRepoRow, upkg_binaries_tbl::UpkgBinaryRow,
-        upkg_keywords_tbl::UpkgKeywordRow, upkg_tbl::UpkgRow,
-    },
+    table::{git_tbl::GitRepoRow, upkg_tbl::UpkgRow},
     welds_extras::MigraTable,
 };
 
@@ -19,12 +16,8 @@ const DB_NEWTYPE_COLUMNS: &[(&str, &str)] = &[
 ];
 
 pub async fn db_sync() {
-    let migration_fns: Vec<MigrationFn> = vec![
-        GitRepoRow::migration_create,
-        UpkgBinaryRow::migration_create,
-        UpkgKeywordRow::migration_create,
-        UpkgRow::migration_create,
-    ];
+    let migration_fns: Vec<MigrationFn> =
+        vec![GitRepoRow::migration_create, UpkgRow::migration_create];
 
     println!("Migrating tables...");
     welds::migrations::up(&get_primary_db_conn().await, migration_fns.as_slice())
@@ -33,8 +26,6 @@ pub async fn db_sync() {
 
     let all_issues: Vec<Issue> = [
         GitRepoRow::migration_issues().await,
-        UpkgBinaryRow::migration_issues().await,
-        UpkgKeywordRow::migration_issues().await,
         UpkgRow::migration_issues().await,
     ]
     .concat()

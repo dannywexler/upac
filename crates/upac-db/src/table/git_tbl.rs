@@ -1,17 +1,23 @@
 use std::{fmt::Display, str::FromStr};
 
+use serde::Serialize;
 use welds::{
     WeldsModel,
     migrations::{MigrationStep, TableState, create_table, types::Type},
+    model_traits::PrimaryKeyValue,
     query::builder::QueryBuilder,
 };
 
 use crate::{
-    HTTP_PREFIX, HTTPS_PREFIX, db_column_types::Ymdh, normalize_url,
-    welds_extras::MigraTable,
+    HTTP_PREFIX, HTTPS_PREFIX,
+    db_column_types::Ymdh,
+    normalize_url,
+    welds_extras::{CrudTable, MigraTable},
 };
 
-#[derive(Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, sqlx::Type)]
+#[derive(
+    Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, sqlx::Type,
+)]
 #[sqlx(transparent)]
 pub struct GitRepoId(String);
 
@@ -76,7 +82,9 @@ impl FromStr for GitRepoId {
     }
 }
 
-#[derive(Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, WeldsModel)]
+#[derive(
+    Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, WeldsModel,
+)]
 #[welds(table = "git_repos")]
 pub struct GitRepoRow {
     #[welds(primary_key)]
@@ -93,7 +101,7 @@ pub struct GitRepoRow {
     pub stars: i32,
 }
 
-impl MigraTable<GitRepoRow, GitRepoId> for GitRepoRow {
+impl MigraTable<GitRepoRow> for GitRepoRow {
     fn migration_create(_state: &TableState) -> welds::errors::Result<MigrationStep> {
         let tbl = create_table(Self::table_name())
             .id(|c| c("id", Type::String))
@@ -112,8 +120,12 @@ impl MigraTable<GitRepoRow, GitRepoId> for GitRepoRow {
             tbl,
         ))
     }
+}
 
-    fn find_self(primary_key: GitRepoId) -> QueryBuilder<GitRepoRow> {
-        GitRepoRow::where_col(|col| col.id.equal(primary_key.clone()))
+impl CrudTable<GitRepoRow> for GitRepoRow {
+    fn find_self(
+        primary_key: <GitRepoRow as PrimaryKeyValue>::PrimaryKeyType,
+    ) -> QueryBuilder<GitRepoRow> {
+        GitRepoRow::where_col(|c| c.id.equal(primary_key.clone()))
     }
 }
