@@ -1,5 +1,9 @@
 use fastrace::{Span, collector::SpanContext, future::FutureExt};
-use salvo::prelude::*;
+use salvo::{
+    oapi::naming::{FlexNamer, set_namer},
+    prelude::*,
+};
+use upac_db::db_connections::get_read_db_conn;
 use upac_tracing::{
     AppService, SERVICE_NAME_KEY, SKIP_THIS_SPAN, SimpleConsoleSpanReporter,
     start_child_span,
@@ -7,7 +11,7 @@ use upac_tracing::{
 
 use crate::routes::api_endpoints;
 
-const OAPI_JSON_PATH: &str = "api/openapi-spec.json";
+const OAPI_JSON_FILE: &str = "openapi-spec.json";
 
 pub async fn start_server() {
     let root_router = Router::new()
@@ -15,16 +19,23 @@ pub async fn start_server() {
         .push(Router::with_path("health").get(health))
         .push(api_endpoints());
 
+    set_namer(FlexNamer::new().short_mode(true));
     let oapi =
         OpenApi::new("UPAC API", env!("CARGO_PKG_VERSION")).merge_router(&root_router);
 
+    maybe_generate_openapi_spec(&oapi);
+
+    let oapi_file_endpoint = format!("api/{OAPI_JSON_FILE}");
     let router = root_router
-        .unshift(oapi.into_router(OAPI_JSON_PATH))
+        .unshift(oapi.into_router(oapi_file_endpoint.clone()))
         .unshift(
-            RapiDoc::new(OAPI_JSON_PATH)
+            RapiDoc::new(oapi_file_endpoint)
                 .title("UPAC API Docs")
                 .into_router("api"),
         );
+
+    let _ = dotenvy::dotenv();
+    get_read_db_conn().await;
 
     let port = std::env::var("PORT").unwrap_or("8765".into());
     let acceptor = TcpListener::new(format!("0.0.0.0:{port}")).bind().await;
@@ -40,6 +51,22 @@ pub async fn start_server() {
     Server::new(acceptor).serve(router).await;
     println!("Server exited!");
     fastrace::flush();
+}
+
+fn maybe_generate_openapi_spec(oapi: &OpenApi) {
+    if let Some(first_arg) = std::env::args().nth(1)
+        && first_arg == "genspec"
+    {
+        println!("Exporting openapi-spec...");
+        let pretty_json = oapi
+            .to_pretty_json()
+            .expect("Can export spec to json")
+            .replace("\"3.1.0\"", "\"3.0.3\"");
+        let path = format!("./crates/upac-api-client/{OAPI_JSON_FILE}");
+        std::fs::write(&path, pretty_json).expect("Can write json to file");
+        println!("Saved openapi-spec to {path}");
+        std::process::exit(0);
+    }
 }
 
 #[endpoint]

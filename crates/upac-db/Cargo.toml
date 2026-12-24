@@ -11,6 +11,7 @@ fastrace.workspace = true
 jiff.workspace = true
 salvo.workspace = true
 serde.workspace = true
+serde_with.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 welds.workspace = true

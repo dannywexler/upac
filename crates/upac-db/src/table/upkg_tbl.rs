@@ -209,7 +209,15 @@ impl CrudTable<UpkgRow> for UpkgRow {
     }
 
     fn skip_text_search_columns() -> Vec<String> {
-        vec!["version".into()]
+        [
+            "documentation_url",
+            "homepage_url",
+            "repository_id",
+            "version",
+        ]
+        .iter()
+        .map(|item| item.to_string())
+        .collect()
     }
 }
 

@@ -123,6 +123,7 @@ impl From<CargoCrateRow> for UpkgRow {
     }
 }
 
+#[serde_with::skip_serializing_none]
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
 )]
@@ -135,9 +136,12 @@ pub struct CargoCrateInfo {
     pub date_created: Timestamp,
     #[salvo(schema(value_type = String, format = DateTime))]
     pub date_updated: Timestamp,
+    #[salvo(schema(value_type = String, required = false))]
     pub description: Option<String>,
+    #[salvo(schema(value_type = String, required = false))]
     pub documentation_url: Option<String>,
     pub has_binary: bool,
+    #[salvo(schema(value_type = String, required = false))]
     pub homepage_url: Option<String>,
     pub is_library: bool,
     pub keywords: Vec<String>,

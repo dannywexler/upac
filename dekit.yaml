@@ -1,0 +1,17 @@
+tasks:
+  fmt:
+    cmd: ["cargo", "fmt"]
+    type: job
+
+  clippy:
+    cmd: ["cargo", "clippy", "-q"]
+    type: job
+
+  genspec:
+    cmd: ["cargo", "run", "-rq", "-p", "upac-server", "--", "genspec"]
+    deps: ["fmt", "clippy"]
+
+  server:
+    cmd: ["cargo", "run", "-rq", "-p", "upac-server"]
+    deps: ["fmt", "clippy"]
+

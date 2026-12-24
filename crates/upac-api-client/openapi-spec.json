@@ -1,0 +1,257 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "UPAC API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/cargo": {
+      "get": {
+        "summary": "Search for Cargo crates with various query params",
+        "operationId": "find_crates",
+        "parameters": [
+          {
+            "name": "search_term",
+            "in": "query",
+            "required": false,
+            "description": "Get parameter `search_term` from request url query.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response with json format data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UpkgInfo"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server encountered an internal error while processing this request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cargo/{crate_name}": {
+      "get": {
+        "summary": "Find a Cargo crate by name",
+        "operationId": "get_crate",
+        "parameters": [
+          {
+            "name": "crate_name",
+            "in": "path",
+            "required": true,
+            "description": "Get parameter `crate_name` from request url path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response with json format data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CargoCrateInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource could not be found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server encountered an internal error while processing this request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "Ok",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CargoCrateInfo": {
+        "type": "object",
+        "required": [
+          "all_time_downloads",
+          "binaries",
+          "categories",
+          "date_created",
+          "date_updated",
+          "has_binary",
+          "is_library",
+          "keywords",
+          "name",
+          "recent_downloads",
+          "version"
+        ],
+        "properties": {
+          "all_time_downloads": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "binaries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "date_created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "date_updated": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string"
+          },
+          "documentation_url": {
+            "type": "string"
+          },
+          "has_binary": {
+            "type": "boolean"
+          },
+          "homepage_url": {
+            "type": "string"
+          },
+          "is_library": {
+            "type": "boolean"
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "recent_downloads": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "StatusError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "name",
+              "brief"
+            ],
+            "properties": {
+              "brief": {
+                "type": "string"
+              },
+              "cause": {
+                "type": "string"
+              },
+              "code": {
+                "type": "integer",
+                "format": "uint16",
+                "minimum": 0
+              },
+              "detail": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "UpkgInfo": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CargoCrateInfo"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "package_type"
+                ],
+                "properties": {
+                  "package_type": {
+                    "type": "string",
+                    "enum": [
+                      "CargoCrate"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "discriminator": {
+          "propertyName": "package_type"
+        }
+      }
+    }
+  }
+}
