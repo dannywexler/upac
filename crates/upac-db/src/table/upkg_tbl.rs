@@ -1,16 +1,18 @@
 use std::{fmt::Display, str::FromStr};
 
+use salvo::oapi::ToSchema;
 use serde::{Deserialize, Serialize};
 use welds::{
     WeldsError, WeldsModel,
     migrations::{MigrationStep, TableState, create_table, types::Type},
     model_traits::PrimaryKeyValue,
-    query::builder::QueryBuilder,
+    query::builder::{ManualParam, QueryBuilder},
 };
 
 use crate::{
     db_column_types::Ymdh,
     db_connections::get_read_db_conn,
+    db_queries::UpkgQueryParams,
     table::{
         cargo_tbl::CargoCrateInfo,
         git_tbl::{GitRepoId, GitRepoRow},
@@ -205,9 +207,16 @@ impl CrudTable<UpkgRow> for UpkgRow {
     ) -> QueryBuilder<UpkgRow> {
         UpkgRow::where_col(|c| c.upkg_id.equal(primary_key.clone()))
     }
+
+    fn skip_text_search_columns() -> Vec<String> {
+        vec!["version".into()]
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
+)]
+#[serde(tag = "package_type")]
 pub enum UpkgInfo {
     CargoCrate(CargoCrateInfo),
 }
@@ -243,5 +252,37 @@ impl UpkgInfo {
             }
         }
         Ok(None)
+    }
+
+    pub async fn find_any(upk_qp: UpkgQueryParams) -> Result<Vec<UpkgInfo>, WeldsError> {
+        let mut qb = UpkgRow::all();
+        if let Some(search_term) = upk_qp.search_term {
+            let term = format!("%{}%", search_term);
+            let mut params = ManualParam::new();
+            let skip_cols = UpkgRow::skip_text_search_columns();
+            let sql = UpkgRow::all_text_search_columns()
+                .iter()
+                .filter(|item| !skip_cols.contains(item))
+                .map(|item| {
+                    params.push_mut(term.clone());
+                    format!("$.{item} LIKE ?")
+                })
+                .collect::<Vec<_>>()
+                .join(" OR ")
+                .leak();
+            qb = qb.where_manual2(sql, params);
+        };
+
+        let results: Vec<_> = qb
+            .include(|r| r.git_repo)
+            .limit(20)
+            .run(&get_read_db_conn().await)
+            .await?
+            .iter()
+            .map(|upkg_row| match upkg_row.upkg_id.pkg_manager() {
+                UpkgPackageManager::Cargo => UpkgInfo::CargoCrate(upkg_row.into()),
+            })
+            .collect();
+        Ok(results)
     }
 }

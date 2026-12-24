@@ -18,7 +18,7 @@ use welds::{
 };
 
 use crate::{
-    DbOp, UpsertOutcome,
+    DB_NEWTYPE_COLUMNS, DbOp, UpsertOutcome,
     db_connections::{get_primary_db_conn, get_read_db_conn, get_replica_db_conn},
     start_db_span,
 };
@@ -112,6 +112,27 @@ where
 
     fn primary_key_column() -> String {
         <Tbl::Schema>::primary_keys()[0].name().to_string()
+    }
+
+    fn all_text_search_columns() -> Vec<String> {
+        let newtype_text_columns: Vec<_> = DB_NEWTYPE_COLUMNS
+            .iter()
+            .filter(|item| item.1 == "TEXT")
+            .map(|item| item.0)
+            .collect();
+
+        <Tbl::Schema>::select_columns()
+            .into_iter()
+            .filter(|item| {
+                let rt = item.rust_type();
+                rt == "String" || newtype_text_columns.contains(&rt)
+            })
+            .map(|item| item.name().to_string())
+            .collect()
+    }
+
+    fn skip_text_search_columns() -> Vec<String> {
+        Vec::new()
     }
 
     fn find_self(

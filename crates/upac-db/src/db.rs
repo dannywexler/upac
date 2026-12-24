@@ -12,7 +12,7 @@ use crate::{
 pub const HTTP_PREFIX: &str = "http://";
 pub const HTTPS_PREFIX: &str = "https://";
 
-const DB_NEWTYPE_COLUMNS: &[(&str, &str)] = &[
+pub const DB_NEWTYPE_COLUMNS: &[(&str, &str)] = &[
     ("GitRepoId", "TEXT"),
     ("UpkgId", "TEXT"),
     ("Ymdh", "INTEGER"),
