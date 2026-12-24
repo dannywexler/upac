@@ -1,35 +1,42 @@
-use jiff::{SignedDuration, Timestamp};
+use std::time::Duration;
+
+use jiff::Timestamp;
 
 use crate::welds_extras::numeric_newtype_column;
 
 numeric_newtype_column!(Ymdh, i32);
+
+pub const YMDH_MAX: Ymdh = Ymdh(i32::MAX);
+pub const YMDH_MIN: Ymdh = Ymdh(0);
 
 impl Ymdh {
     pub fn now() -> Self {
         Timestamp::now().into()
     }
 
-    pub fn offset_hours(self, hours: i8) -> Self {
+    pub fn offset_hours(self, hours: i32) -> Self {
         let ts: Timestamp = self.into();
-        let dur = SignedDuration::from_hours(hours as i64);
         let new_ts_res = if hours > 0 {
-            ts.checked_add(dur)
+            ts.checked_add(Duration::from_hours(hours as u64))
+                .unwrap_or_else(|_| YMDH_MAX.into())
         } else {
-            ts.checked_sub(dur)
+            ts.checked_sub(Duration::from_hours((-hours) as u64))
+                .unwrap_or_else(|_| YMDH_MIN.into())
         };
-        new_ts_res
-            .expect("Should be impossible to overflow since only adding/subtracting i8")
-            .into()
+        new_ts_res.into()
+    }
+
+    pub fn offset_days(self, days: i32) -> Self {
+        self.offset_hours(days * 24)
     }
 }
 
 impl From<Timestamp> for Ymdh {
     fn from(value: Timestamp) -> Self {
-        Ymdh(
-            value.to_string().replace("-", "").replace("T", "")[0..10]
-                .parse::<i32>()
-                .expect("Must be able to parse as i32"),
-        )
+        let i32 = value.to_string().replace("-", "").replace("T", "")[0..10]
+            .parse::<i32>()
+            .expect("Must be able to parse as i32");
+        Ymdh(i32)
     }
 }
 

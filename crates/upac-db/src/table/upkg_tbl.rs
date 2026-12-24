@@ -17,7 +17,7 @@ use crate::{
         cargo_tbl::CargoCrateInfo,
         git_tbl::{GitRepoId, GitRepoRow},
     },
-    welds_extras::{CrudTable, MigraTable},
+    welds_extras::{CrudTable, MigraTable, OrderableNewType},
 };
 
 const ID_DELIMETER: &str = ":";
@@ -210,6 +210,16 @@ impl CrudTable<UpkgRow> for UpkgRow {
 
     fn skip_text_search_columns() -> Vec<String> {
         [
+            "binary_01",
+            "binary_02",
+            "binary_03",
+            "binary_04",
+            "binary_05",
+            "binary_06",
+            "binary_07",
+            "binary_08",
+            "binary_09",
+            "binary_10",
             "documentation_url",
             "homepage_url",
             "repository_id",
@@ -264,6 +274,16 @@ impl UpkgInfo {
 
     pub async fn find_any(upk_qp: UpkgQueryParams) -> Result<Vec<UpkgInfo>, WeldsError> {
         let mut qb = UpkgRow::all();
+
+        if let Some(days_ago) = upk_qp.days_ago_updated {
+            let min_updated = Ymdh::now().offset_days(-(days_ago as i32));
+            qb = qb.where_col(|c| c.date_updated.gt(min_updated));
+        }
+
+        if let Some(min_recent_dls) = upk_qp.min_recent_downloads {
+            qb = qb.where_col(|c| c.cargo_recent_downloads.gt(min_recent_dls as i64));
+        }
+
         if let Some(search_term) = upk_qp.search_term {
             let term = format!("%{}%", search_term);
             let mut params = ManualParam::new();
@@ -276,14 +296,16 @@ impl UpkgInfo {
                     format!("$.{item} LIKE ?")
                 })
                 .collect::<Vec<_>>()
-                .join(" OR ")
-                .leak();
+                .join(" OR ");
+            let sql = format!("({sql})").leak();
             qb = qb.where_manual2(sql, params);
         };
 
         let results: Vec<_> = qb
             .include(|r| r.git_repo)
             .limit(20)
+            .order_by_desc(|c| c.cargo_recent_downloads)
+            .order_by_desc(|c| c.date_updated)
             .run(&get_read_db_conn().await)
             .await?
             .iter()

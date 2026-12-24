@@ -90,12 +90,26 @@ async fn logging_middleware(
         Span::root(format!("{method} {path_template}"), SpanContext::random())
             .with_properties(|| {
                 [
-                    ("request.route", path_template),
                     ("request.method", method),
                     ("request.path", raw_path),
+                    ("request.route", path_template),
                     (SERVICE_NAME_KEY, AppService::Api.to_string()),
                 ]
             });
+
+    for (key, values) in req.queries() {
+        if values.len() == 1 {
+            let k = format!("request.query_param.{}", key.clone());
+            let v = values[0].clone();
+            root_span.add_property(|| (k, v));
+        } else {
+            for (idx, value) in values.iter().enumerate() {
+                let k = format!("request.query_param.{}.{}", key.clone(), idx);
+                let v = value.clone();
+                root_span.add_property(|| (k, v));
+            }
+        }
+    }
 
     let endpoint_span = Span::enter_with_parent(SKIP_THIS_SPAN, &root_span);
 

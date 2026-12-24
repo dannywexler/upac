@@ -37,10 +37,14 @@ async fn get_crate(
 #[salvo::prelude::endpoint(status_codes(200, 500))]
 async fn find_crates(
     search_term: QueryParam<String, false>,
+    days_ago_updated: QueryParam<u16, false>,
+    min_recent_downloads: QueryParam<u32, false>,
 ) -> Result<Json<Vec<UpkgInfo>>, StatusError> {
     Ok(Json(
         UpkgInfo::find_any(UpkgQueryParams {
             search_term: search_term.into_inner(),
+            days_ago_updated: days_ago_updated.into_inner(),
+            min_recent_downloads: min_recent_downloads.into_inner(),
             ..Default::default()
         })
         .await
