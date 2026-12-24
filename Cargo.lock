@@ -3964,6 +3964,7 @@ version = "0.1.0"
 dependencies = [
  "fastrace",
  "jiff 1.1.1",
+ "salvo",
  "serde",
  "sqlx",
  "tokio",

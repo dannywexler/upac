@@ -9,6 +9,7 @@ upac-tracing.workspace = true
 
 fastrace.workspace = true
 jiff.workspace = true
+salvo.workspace = true
 serde.workspace = true
 sqlx.workspace = true
 tokio.workspace = true

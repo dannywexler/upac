@@ -1,4 +1,7 @@
-use serde::Serialize;
+use jiff::Timestamp;
+use salvo::oapi::ToSchema;
+use serde::{Deserialize, Serialize};
+use welds::dataset::DataAccessGuard;
 
 use crate::{
     db_column_types::Ymdh,
@@ -120,21 +123,48 @@ impl From<CargoCrateRow> for UpkgRow {
     }
 }
 
-// #[derive(Debug)]
-// pub struct CargoCrateInfo {
-//     pub name: String,
-//
-//     pub all_time_downloads: i64,
-//     pub binaries: Vec<String>,
-//     pub date_created: Timestamp,
-//     pub date_updated: Timestamp,
-//     pub description: Option<String>,
-//     pub documentation_url: Option<String>,
-//     // pub git_repo: Option<GitRepoRow>,
-//     pub has_binary: bool,
-//     pub homepage_url: Option<String>,
-//     pub is_library: bool,
-//     pub keywords: Vec<String>,
-//     pub recent_downloads: i64,
-//     pub version: String,
-// }
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
+)]
+pub struct CargoCrateInfo {
+    pub name: String,
+
+    pub all_time_downloads: i64,
+    // pub binaries: Vec<String>,
+    // pub categories: Vec<String>,
+    #[salvo(schema(value_type = String, format = DateTime))]
+    pub date_created: Timestamp,
+    #[salvo(schema(value_type = String, format = DateTime))]
+    pub date_updated: Timestamp,
+    pub description: Option<String>,
+    pub documentation_url: Option<String>,
+    // pub git_repo: Option<GitRepoRow>,
+    pub has_binary: bool,
+    pub homepage_url: Option<String>,
+    pub is_library: bool,
+    // pub keywords: Vec<String>,
+    pub recent_downloads: i64,
+    pub version: String,
+}
+
+impl From<DataAccessGuard<'_, UpkgRow>> for CargoCrateInfo {
+    fn from(ur: DataAccessGuard<'_, UpkgRow>) -> Self {
+        CargoCrateInfo {
+            name: ur.upkg_id.pkg_name(),
+            all_time_downloads: ur
+                .cargo_all_time_downloads
+                .expect("Must have all_time_downloads"),
+            date_created: ur.date_created.expect("Must have date_created").into(),
+            date_updated: ur.date_updated.into(),
+            description: ur.description.clone(),
+            documentation_url: ur.documentation_url.clone(),
+            has_binary: ur.has_binary,
+            homepage_url: ur.homepage_url.clone(),
+            is_library: ur.is_library,
+            recent_downloads: ur
+                .cargo_recent_downloads
+                .expect("Must have recent_downloads"),
+            version: ur.version.clone(),
+        }
+    }
+}

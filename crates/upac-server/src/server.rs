@@ -7,14 +7,9 @@ use upac_tracing::{
 
 use crate::routes::api_endpoints;
 
-const OAPI_JSON_PATH: &str = "openapi.json";
+const OAPI_JSON_PATH: &str = "api/openapi-spec.json";
 
 pub async fn start_server() {
-    let port = std::env::var("PORT").unwrap_or("8765".into());
-    fastrace::set_reporter(
-        SimpleConsoleSpanReporter::for_server(),
-        fastrace::collector::Config::default(),
-    );
     let root_router = Router::new()
         .hoop(logging_middleware)
         .push(Router::with_path("health").get(health))
@@ -24,19 +19,24 @@ pub async fn start_server() {
         OpenApi::new("UPAC API", env!("CARGO_PKG_VERSION")).merge_router(&root_router);
 
     let router = root_router
+        .unshift(oapi.into_router(OAPI_JSON_PATH))
         .unshift(
             RapiDoc::new(OAPI_JSON_PATH)
                 .title("UPAC API Docs")
                 .into_router("api"),
-        )
-        .unshift(oapi.into_router(OAPI_JSON_PATH));
+        );
 
+    let port = std::env::var("PORT").unwrap_or("8765".into());
     let acceptor = TcpListener::new(format!("0.0.0.0:{port}")).bind().await;
 
     println!("Server listening on port: {}", port);
     println!("Route structure:");
     println!("{router:#?}");
 
+    fastrace::set_reporter(
+        SimpleConsoleSpanReporter::for_server(),
+        fastrace::collector::Config::default(),
+    );
     Server::new(acceptor).serve(router).await;
     println!("Server exited!");
     fastrace::flush();
@@ -63,9 +63,9 @@ async fn logging_middleware(
         Span::root(format!("{method} {path_template}"), SpanContext::random())
             .with_properties(|| {
                 [
-                    ("http.request.route", path_template),
-                    ("http.request.method", method),
-                    ("http.request.path", raw_path),
+                    ("request.route", path_template),
+                    ("request.method", method),
+                    ("request.path", raw_path),
                     (SERVICE_NAME_KEY, AppService::Api.to_string()),
                 ]
             });
@@ -80,6 +80,6 @@ async fn logging_middleware(
         .as_str()
         .to_string();
 
-    root_span.add_property(|| ("http.response.status_code", status));
+    root_span.add_property(|| ("response.status_code", status));
     fastrace::flush();
 }

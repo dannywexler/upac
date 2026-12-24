@@ -1,8 +1,8 @@
-use std::fmt::Display;
+use std::{fmt::Display, str::FromStr};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use welds::{
-    WeldsModel,
+    WeldsError, WeldsModel,
     migrations::{MigrationStep, TableState, create_table, types::Type},
     model_traits::PrimaryKeyValue,
     query::builder::QueryBuilder,
@@ -10,11 +10,58 @@ use welds::{
 
 use crate::{
     db_column_types::Ymdh,
-    table::git_tbl::{GitRepoId, GitRepoRow},
+    db_connections::get_read_db_conn,
+    table::{
+        cargo_tbl::CargoCrateInfo,
+        git_tbl::{GitRepoId, GitRepoRow},
+    },
     welds_extras::{CrudTable, MigraTable},
 };
 
 const ID_DELIMETER: &str = ":";
+
+#[derive(Debug, Clone, Copy)]
+pub enum UpkgPackageManager {
+    Cargo,
+}
+
+impl Display for UpkgPackageManager {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let label = match self {
+            UpkgPackageManager::Cargo => "cargo",
+        };
+        f.write_str(label)
+    }
+}
+
+impl FromStr for UpkgPackageManager {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let pms = [UpkgPackageManager::Cargo];
+        for (idx, pm_label) in pms.iter().map(|pm| pm.to_string()).enumerate() {
+            if s.starts_with(format!("{pm_label}{ID_DELIMETER}").as_str()) {
+                return Ok(pms[idx]);
+            }
+        }
+        Err(format!("Unknown package manager: {s}"))
+    }
+}
+
+pub enum UpkgIdPieces {
+    Cargo { crate_name: String },
+}
+
+impl From<UpkgId> for UpkgIdPieces {
+    fn from(value: UpkgId) -> Self {
+        let pkg_name = value.pkg_name();
+        match value.pkg_manager() {
+            UpkgPackageManager::Cargo => UpkgIdPieces::Cargo {
+                crate_name: pkg_name,
+            },
+        }
+    }
+}
 
 #[derive(
     Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, sqlx::Type,
@@ -24,17 +71,38 @@ pub struct UpkgId(String);
 
 impl UpkgId {
     pub fn cargo(crate_name: impl AsRef<str>) -> Self {
-        UpkgId(format!("cargo{ID_DELIMETER}{}", crate_name.as_ref()))
+        UpkgId(format!(
+            "{}{}{}",
+            UpkgPackageManager::Cargo,
+            ID_DELIMETER,
+            crate_name.as_ref()
+        ))
+    }
+
+    pub fn pkg_manager(&self) -> UpkgPackageManager {
+        self.0.parse::<UpkgPackageManager>().unwrap_or_else(|err| {
+            panic!(
+                "Must be able to parse upkg_id: {}\nGot error: {}",
+                self.0, err
+            )
+        })
     }
 
     pub fn pkg_name(&self) -> String {
         self.0
-            .rsplit_once(ID_DELIMETER)
-            .iter()
-            .next_back()
-            .expect("Must have last piece")
-            .1
+            .split(ID_DELIMETER)
+            .nth(1)
+            .unwrap_or_else(|| {
+                panic!(
+                    "UpkgIds always has some text after {ID_DELIMETER}\nGot {}",
+                    self.0
+                )
+            })
             .to_string()
+    }
+
+    pub fn pieces(&self) -> UpkgIdPieces {
+        self.clone().into()
     }
 }
 
@@ -136,5 +204,44 @@ impl CrudTable<UpkgRow> for UpkgRow {
         primary_key: <UpkgRow as PrimaryKeyValue>::PrimaryKeyType,
     ) -> QueryBuilder<UpkgRow> {
         UpkgRow::where_col(|c| c.upkg_id.equal(primary_key.clone()))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum UpkgInfo {
+    CargoCrate(CargoCrateInfo),
+}
+
+impl UpkgInfo {
+    async fn get_any(upkg_id: UpkgId) -> Result<Option<UpkgInfo>, WeldsError> {
+        let upkg_data_set = UpkgRow::find_self(upkg_id)
+            .include(|r| r.git_repo)
+            .limit(1)
+            .run(&get_read_db_conn().await)
+            .await?;
+
+        let upkg_row = match upkg_data_set.get(0) {
+            Some(row) => row,
+            None => return Ok(None),
+        };
+
+        let info = match upkg_row.upkg_id.pkg_manager() {
+            UpkgPackageManager::Cargo => UpkgInfo::CargoCrate(upkg_row.into()),
+        };
+
+        Ok(Some(info))
+    }
+
+    pub async fn get_cargo_crate(
+        crate_name: impl AsRef<str>,
+    ) -> Result<Option<CargoCrateInfo>, WeldsError> {
+        if let Some(item) = Self::get_any(UpkgId::cargo(crate_name)).await? {
+            match item {
+                UpkgInfo::CargoCrate(cargo_crate_info) => {
+                    return Ok(Some(cargo_crate_info));
+                }
+            }
+        }
+        Ok(None)
     }
 }
