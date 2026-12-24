@@ -212,12 +212,15 @@ async fn collect_crates() -> CollectResult {
 }
 
 fn parse_multi_values(to_parse: &str) -> impl Iterator<Item = String> {
-    to_parse
+    let mut all_items: Vec<_> = to_parse
         .trim_matches('{')
         .trim_matches('}')
         .split(",")
         .map(|item| item.trim_matches('"').to_string())
         .filter(|item| !item.is_empty() && item != "null" && item != "...")
+        .collect();
+    all_items.sort();
+    all_items.into_iter()
 }
 
 fn normalize_cargo_url(raw_documentation: Option<String>) -> Option<String> {

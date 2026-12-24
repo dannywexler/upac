@@ -127,33 +127,92 @@ impl From<CargoCrateRow> for UpkgRow {
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
 )]
 pub struct CargoCrateInfo {
-    pub name: String,
-
+    // TODO pub git_repo: Option<GitRepoInfo>,
     pub all_time_downloads: i64,
-    // pub binaries: Vec<String>,
-    // pub categories: Vec<String>,
+    pub binaries: Vec<String>,
+    pub categories: Vec<String>,
     #[salvo(schema(value_type = String, format = DateTime))]
     pub date_created: Timestamp,
     #[salvo(schema(value_type = String, format = DateTime))]
     pub date_updated: Timestamp,
     pub description: Option<String>,
     pub documentation_url: Option<String>,
-    // pub git_repo: Option<GitRepoRow>,
     pub has_binary: bool,
     pub homepage_url: Option<String>,
     pub is_library: bool,
-    // pub keywords: Vec<String>,
+    pub keywords: Vec<String>,
+    pub name: String,
     pub recent_downloads: i64,
     pub version: String,
 }
 
 impl From<DataAccessGuard<'_, UpkgRow>> for CargoCrateInfo {
     fn from(ur: DataAccessGuard<'_, UpkgRow>) -> Self {
+        let all_time_downloads = ur
+            .cargo_all_time_downloads
+            .expect("Must have all_time_downloads");
+
+        let binaries: Vec<String> = [
+            ur.binary_01.clone(),
+            ur.binary_02.clone(),
+            ur.binary_03.clone(),
+            ur.binary_04.clone(),
+            ur.binary_05.clone(),
+            ur.binary_06.clone(),
+            ur.binary_07.clone(),
+            ur.binary_08.clone(),
+            ur.binary_09.clone(),
+            ur.binary_10.clone(),
+        ]
+        .into_iter()
+        .filter_map(|item| {
+            if let Some(bin) = item {
+                return Some(bin);
+            }
+            None
+        })
+        .collect();
+
+        let categories: Vec<String> = [
+            ur.keyword_06.clone(),
+            ur.keyword_07.clone(),
+            ur.keyword_08.clone(),
+            ur.keyword_09.clone(),
+            ur.keyword_10.clone(),
+        ]
+        .into_iter()
+        .filter_map(|item| {
+            if let Some(bin) = item {
+                return Some(bin);
+            }
+            None
+        })
+        .collect();
+
+        let keywords: Vec<String> = [
+            ur.keyword_01.clone(),
+            ur.keyword_02.clone(),
+            ur.keyword_03.clone(),
+            ur.keyword_04.clone(),
+            ur.keyword_05.clone(),
+        ]
+        .into_iter()
+        .filter_map(|item| {
+            if let Some(bin) = item {
+                return Some(bin);
+            }
+            None
+        })
+        .collect();
+
+        let recent_downloads = ur
+            .cargo_recent_downloads
+            .expect("Must have recent_downloads");
+
         CargoCrateInfo {
-            name: ur.upkg_id.pkg_name(),
-            all_time_downloads: ur
-                .cargo_all_time_downloads
-                .expect("Must have all_time_downloads"),
+            all_time_downloads,
+            binaries,
+            categories,
             date_created: ur.date_created.expect("Must have date_created").into(),
             date_updated: ur.date_updated.into(),
             description: ur.description.clone(),
@@ -161,9 +220,9 @@ impl From<DataAccessGuard<'_, UpkgRow>> for CargoCrateInfo {
             has_binary: ur.has_binary,
             homepage_url: ur.homepage_url.clone(),
             is_library: ur.is_library,
-            recent_downloads: ur
-                .cargo_recent_downloads
-                .expect("Must have recent_downloads"),
+            keywords,
+            name: ur.upkg_id.pkg_name(),
+            recent_downloads,
             version: ur.version.clone(),
         }
     }
