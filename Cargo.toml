@@ -8,6 +8,7 @@ upac-api-client.path = "crates/upac-api-client"
 upac-db.path = "crates/upac-db"
 upac-tracing.path = "crates/upac-tracing"
 
+blake3 = "1.8.9"
 chrono = { version = "0.4", features = ["serde"] }
 dioxus = { version = "0.7.10", features = [] }
 dotenvy = "0.15.7"
