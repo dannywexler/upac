@@ -4,6 +4,15 @@ use fastrace::{collector::SpanContext, local::LocalParentGuard};
 
 use crate::SERVICE_NAME_KEY;
 
+#[derive(strum_macros::Display)]
+pub enum FetchCacheStatus {
+    Hit,
+    Miss,
+    Modified,
+    NotModified,
+}
+
+#[derive(strum_macros::Display)]
 pub enum AppService {
     Api,
     Collect,
@@ -13,21 +22,6 @@ pub enum AppService {
     Extract,
     Fetch,
     Git,
-}
-
-impl Display for AppService {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            AppService::Api => f.write_str("Api"),
-            AppService::Collect => f.write_str("Collect"),
-            AppService::Compress => f.write_str("Compress"),
-            AppService::Db => f.write_str("Db"),
-            AppService::Download => f.write_str("Download"),
-            AppService::Extract => f.write_str("Extract"),
-            AppService::Fetch => f.write_str("Fetch"),
-            AppService::Git => f.write_str("Git"),
-        }
-    }
 }
 
 pub struct AppSpan {
@@ -45,20 +39,35 @@ impl AppSpan {
         key: impl AsRef<str>,
         value: impl Into<serde_json::Value>,
     ) {
-        let prefix = "collect.";
-        let key = key.as_ref().trim_start_matches(prefix);
-        self.add_attr(format!("{}{}", prefix, key), value);
+        self.prefixed_attr("collect", key, value);
     }
 
     pub fn db_attr(&self, key: impl AsRef<str>, value: impl Into<serde_json::Value>) {
-        let prefix = "db.";
-        let key = key.as_ref().trim_start_matches(prefix);
-        self.add_attr(format!("{}{}", prefix, key), value);
+        self.prefixed_attr("db", key, value);
     }
 
     pub fn db_primary_key(&self, column_name: String, value: impl Display) {
         self.db_attr("primary_key.column", column_name);
         self.db_attr("primary_key.value", value.to_string());
+    }
+
+    pub fn fetch_outcome(&self, url: impl AsRef<str>, status: FetchCacheStatus) {
+        let prefix = "fetch";
+        self.prefixed_attr(prefix, "url", url.as_ref());
+        self.prefixed_attr(prefix, "cache_status", status.to_string());
+    }
+
+    fn prefixed_attr(
+        &self,
+        prefix: impl AsRef<str>,
+        key: impl AsRef<str>,
+        value: impl Into<serde_json::Value>,
+    ) {
+        let prefix = format!("{}.", prefix.as_ref().trim_end_matches('.'));
+        let prefix = prefix.as_str();
+
+        let key = key.as_ref().trim_start_matches(prefix);
+        self.add_attr(format!("{}{}", prefix, key), value);
     }
 }
 

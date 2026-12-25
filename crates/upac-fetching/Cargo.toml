@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 fluent-io.workspace = true
+upac-tracing.workspace = true
 
 blake3.workspace = true
 tokio.workspace = true

@@ -7,4 +7,5 @@ license.workspace = true
 [dependencies]
 fastrace.workspace = true
 serde_json.workspace = true
+strum_macros.workspace = true
 

@@ -7802,6 +7802,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "upac-tracing",
 ]
 
 [[package]]
@@ -7825,6 +7826,7 @@ version = "0.1.0"
 dependencies = [
  "fastrace",
  "serde_json",
+ "strum_macros",
 ]
 
 [[package]]

@@ -13,6 +13,7 @@ use jiff::Timestamp;
 use reqwest::Method;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
+use upac_tracing::{AppService, FetchCacheStatus, start_child_span};
 
 static FETCH_DATA_FOLDER: LazyLock<Folder> = LazyLock::new(|| {
     Folder::new(std::env::var("DATA_FOLDER").unwrap_or("data".into())).folder("fetch")
@@ -48,9 +49,10 @@ pub async fn fetch_it<T: Serialize + DeserializeOwned + Clone>(
     hurl: &Hurl,
     fresh_for: Duration,
 ) -> Result<T, FetchError> {
+    let simple_url = hurl.to_string();
+    let simple_url = simple_url.trim_start_matches("https://");
+    let span = start_child_span(AppService::Fetch, simple_url);
     let cache_file = cache_file_for_hurl(&hurl);
-    let url = hurl.to_string();
-    // let host_name = hurl.host().to_string();
     let mut ff = FluentFetch::base_url(hurl.clone());
 
     let maybe_cached_data =
@@ -72,10 +74,10 @@ pub async fn fetch_it<T: Serialize + DeserializeOwned + Clone>(
 
     if let Some((valid_body, metadata)) = maybe_cached_data.clone() {
         if metadata.expiration_date > Timestamp::now() {
+            span.fetch_outcome(simple_url, FetchCacheStatus::Hit);
             return Ok(valid_body);
         }
         if let Some(existing_etag) = metadata.etag {
-            println!("fetching {url} -> Added if-none-match {existing_etag}");
             ff.set_custom_header("if-none-match", existing_etag);
         }
     }
@@ -96,15 +98,11 @@ pub async fn fetch_it<T: Serialize + DeserializeOwned + Clone>(
                     cause: FetchErrorCause::ParseResponse { serde_json_error },
                 },
             )?;
-            let etag = response_headers.custom_header("etag");
-            if let Some(found_etag) = etag.clone() {
-                println!("fetching {url} -> Storing etag {found_etag}");
-            }
             let cached_response = CachedResponse {
                 metadata: CachedItemMetadata {
-                    url: url.clone(),
+                    url: simple_url.to_string(),
                     expiration_date: Timestamp::now() + fresh_for,
-                    etag,
+                    etag: response_headers.custom_header("etag"),
                 },
                 body: body.clone(),
             };
@@ -113,13 +111,18 @@ pub async fn fetch_it<T: Serialize + DeserializeOwned + Clone>(
             cache_file
                 .write_data(stringified_response)
                 .expect("Must be able to write cached_response");
-            println!("fetched {url} -> 200 OK");
+            let cache_status = if maybe_cached_data.is_some() {
+                FetchCacheStatus::Modified
+            } else {
+                FetchCacheStatus::Miss
+            };
+            span.fetch_outcome(simple_url, cache_status);
             Ok(valid_body)
         }
         AnyFetchResponse::NotModified { response_url } => {
             let existing_valid_body = maybe_cached_data.unwrap_or_else(|| panic!("Can only have gotten a NotModified response for {response_url} if provided an etag from a previously existing item"));
 
-            println!("fetched {url} -> Cache Status: NotModified");
+            span.fetch_outcome(simple_url, FetchCacheStatus::NotModified);
             Ok(existing_valid_body.0)
         }
     }

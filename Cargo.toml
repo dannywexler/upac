@@ -13,6 +13,7 @@ chrono = { version = "0.4", features = ["serde"] }
 dioxus = { version = "0.7.10", features = [] }
 dotenvy = "0.15.7"
 fastrace = "0.7"
+icons = { version = "0.19.0", features = ["dioxus"] }
 jiff = { version = "1.1.1", features = ["serde"] }
 progenitor = "0.17.1"
 reqwest = { version = "0.13" }
@@ -30,11 +31,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_with = "3"
 sqlx = { version = "0.9.0", features = ["runtime-tokio"] }
-tokio = { version = "1.54.1", features = ["full"] }
-welds = { version = "0.5.2", features = ["check", "migrations", "sqlite"] }
-tw_merge = { version = "0.1.22", features = ["debug"] }
-icons = { version = "0.19.0", features = ["dioxus"] }
 strum = "0.28.0"
+strum_macros = "0.28.0"
+tokio = { version = "1.54.1", features = ["full"] }
+tw_merge = { version = "0.1.22", features = ["debug"] }
+welds = { version = "0.5.2", features = ["check", "migrations", "sqlite"] }
 
 [workspace.package]
 version = "0.1.0"
