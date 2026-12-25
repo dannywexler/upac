@@ -9,6 +9,7 @@ upac-db.path = "crates/upac-db"
 upac-tracing.path = "crates/upac-tracing"
 
 chrono = { version = "0.4", features = ["serde"] }
+dioxus = { version = "0.7.10", features = [] }
 dotenvy = "0.15.7"
 fastrace = "0.7"
 jiff = { version = "1.1.1", features = ["serde"] }

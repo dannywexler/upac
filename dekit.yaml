@@ -1,4 +1,9 @@
 tasks:
+  web:
+    cmd: ["dx", "serve", "--port", "8766"]
+    cwd: "crates/upac-website"
+    deps: ["fmt", "fmt_rsx", "clippy"]
+
   server:
     cmd: ["cargo", "run", "-rq", "-p", "upac-server"]
     deps: ["fmt", "clippy"]
@@ -6,6 +11,11 @@ tasks:
   collect:
     cmd: ["cargo", "run", "-rq", "-p", "upac-collector"]
     deps: ["fmt", "clippy"]
+    type: job
+
+  fmt_rsx:
+    cmd: ["dx", "fmt"]
+    cwd: "crates/upac-website"
     type: job
 
   fmt:
