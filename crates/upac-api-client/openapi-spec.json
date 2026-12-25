@@ -18,6 +18,28 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "days_ago_updated",
+            "in": "query",
+            "required": false,
+            "description": "Get parameter `days_ago_updated` from request url query.",
+            "schema": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "min_recent_downloads",
+            "in": "query",
+            "required": false,
+            "description": "Get parameter `min_recent_downloads` from request url query.",
+            "schema": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {

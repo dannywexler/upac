@@ -9,6 +9,7 @@ fluent-io.workspace = true
 upac-db.workspace = true
 upac-tracing.workspace = true
 
+dotenvy.workspace = true
 fastrace = { workspace = true, features = ["enable"] }
 jiff.workspace = true
 serde.workspace = true

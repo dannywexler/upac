@@ -4643,6 +4643,7 @@ dependencies = [
 name = "upac-collector"
 version = "0.1.0"
 dependencies = [
+ "dotenvy",
  "fastrace",
  "fluent-io",
  "jiff 1.1.1",

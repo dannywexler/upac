@@ -1,4 +1,13 @@
 tasks:
+  server:
+    cmd: ["cargo", "run", "-rq", "-p", "upac-server"]
+    deps: ["fmt", "clippy"]
+
+  collect:
+    cmd: ["cargo", "run", "-rq", "-p", "upac-collector"]
+    deps: ["fmt", "clippy"]
+    type: job
+
   fmt:
     cmd: ["cargo", "fmt"]
     type: job
@@ -9,9 +18,5 @@ tasks:
 
   genspec:
     cmd: ["cargo", "run", "-rq", "-p", "upac-server", "--", "genspec"]
-    deps: ["fmt", "clippy"]
-
-  server:
-    cmd: ["cargo", "run", "-rq", "-p", "upac-server"]
     deps: ["fmt", "clippy"]
 

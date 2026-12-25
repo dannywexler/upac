@@ -173,7 +173,7 @@ impl MigraTable<UpkgRow> for UpkgRow {
             .column(|c| c("binary_09", Type::String).is_null())
             .column(|c| c("binary_10", Type::String).is_null())
             .column(|c| c("date_created", Type::Int).is_null())
-            .column(|c| c("date_updated", Type::Int))
+            .column(|c| c("date_updated", Type::Int).create_index())
             .column(|c| c("description", Type::String).is_null())
             .column(|c| c("documentation_url", Type::String).is_null())
             .column(|c| c("has_binary", Type::Bool))
@@ -192,7 +192,11 @@ impl MigraTable<UpkgRow> for UpkgRow {
             .column(|c| c("repository_id", Type::String).is_null())
             .column(|c| c("version", Type::String))
             .column(|c| c("cargo_all_time_downloads", Type::IntBig).is_null())
-            .column(|c| c("cargo_recent_downloads", Type::IntBig).is_null());
+            .column(|c| {
+                c("cargo_recent_downloads", Type::IntBig)
+                    .is_null()
+                    .create_index()
+            });
 
         Ok(MigrationStep::new(
             format!("create_{}", Self::table_name()).leak(),
@@ -273,7 +277,9 @@ impl UpkgInfo {
     }
 
     pub async fn find_any(upk_qp: UpkgQueryParams) -> Result<Vec<UpkgInfo>, WeldsError> {
-        let mut qb = UpkgRow::all();
+        let mut qb = UpkgRow::all()
+            .order_by_desc(|c| c.cargo_recent_downloads)
+            .order_by_desc(|c| c.date_updated);
 
         if let Some(days_ago) = upk_qp.days_ago_updated {
             let min_updated = Ymdh::now().offset_days(-(days_ago as i32));
@@ -304,8 +310,6 @@ impl UpkgInfo {
         let results: Vec<_> = qb
             .include(|r| r.git_repo)
             .limit(20)
-            .order_by_desc(|c| c.cargo_recent_downloads)
-            .order_by_desc(|c| c.date_updated)
             .run(&get_read_db_conn().await)
             .await?
             .iter()
