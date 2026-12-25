@@ -1,5 +1,7 @@
 use fastrace::{Span, collector::SpanContext, future::FutureExt};
 use salvo::{
+    cors::{Any, Cors},
+    http::Method,
     oapi::naming::{FlexNamer, set_namer},
     prelude::*,
 };
@@ -48,7 +50,13 @@ pub async fn start_server() {
         SimpleConsoleSpanReporter::for_server(),
         fastrace::collector::Config::default(),
     );
-    Server::new(acceptor).serve(router).await;
+    let cors = Cors::new()
+        .allow_origin(Any)
+        .allow_methods([Method::GET])
+        .allow_headers(vec!["authorization", "api-version"])
+        .into_handler();
+    let service = Service::new(router).hoop(cors);
+    Server::new(acceptor).serve(service).await;
     println!("Server exited!");
     fastrace::flush();
 }

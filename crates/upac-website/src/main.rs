@@ -2,14 +2,15 @@ use dioxus::prelude::*;
 
 use crate::website::Website;
 
-mod website;
 mod components;
+mod website;
 
 const FAVICON: Asset = asset!("/assets/package-manager.png");
 const MAIN_CSS: Asset = asset!("/assets/main.css");
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 
 fn main() {
+    let _ = dotenvy::dotenv();
     dioxus::launch(App);
 }
 
@@ -23,4 +24,3 @@ fn App() -> Element {
 
     }
 }
-

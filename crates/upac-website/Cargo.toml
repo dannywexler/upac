@@ -5,10 +5,14 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+upac-api-client.workspace = true
+
+chrono.workspace = true
 dioxus.workspace = true
-tw_merge.workspace = true
+dotenvy.workspace = true
 icons.workspace = true
 strum.workspace = true
+tw_merge.workspace = true
 
 [features]
 default = ["web"]

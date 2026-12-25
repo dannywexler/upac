@@ -58,7 +58,7 @@ pub fn Input(
         input {
             "data-name": "Input",
             r#type: r#type.as_str(),
-            class: "{merged_class}",
+            class: merged_class.to_string(),
             placeholder,
             value,
             name,
@@ -74,4 +74,3 @@ pub fn Input(
         }
     }
 }
-

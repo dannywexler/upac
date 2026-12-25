@@ -5979,9 +5979,21 @@ version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6a964f16a9450514076d33787e505e1f47d7e6ad69ba151cbc6d96052cbcee45"
 dependencies = [
+ "salvo-cors",
  "salvo-oapi",
  "salvo-otel",
  "salvo_core",
+]
+
+[[package]]
+name = "salvo-cors"
+version = "1.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b2cd4fd52723e92e1b397df85db9abec31699dc772ab2db7e4f1e107a3acb62"
+dependencies = [
+ "bytes",
+ "salvo_core",
+ "tracing",
 ]
 
 [[package]]
@@ -7784,10 +7796,13 @@ dependencies = [
 name = "upac-website"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "dioxus",
+ "dotenvy",
  "icons",
  "strum",
  "tw_merge",
+ "upac-api-client",
 ]
 
 [[package]]
