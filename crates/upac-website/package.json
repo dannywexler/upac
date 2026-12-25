@@ -1,0 +1,8 @@
+{
+  "dependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5",
+    "tw-animate-css": "^1.5.0"
+  },
+  "type": "module"
+}
