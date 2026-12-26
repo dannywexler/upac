@@ -74,6 +74,7 @@ enum AnyFetchResponse {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 struct CachedResponse {
     metadata: CachedItemMetadata,
+    response_headers: ResponseHeaders,
     body: Value,
 }
 
@@ -87,7 +88,7 @@ struct CachedItemMetadata {
 pub async fn fetch_it<T: Serialize + DeserializeOwned + Clone>(
     hurl: &Hurl,
 ) -> Result<T, FetchError> {
-    fetch_it_with_options(hurl, FetchItOptions::new(Duration::ZERO)).await
+    fetch_it_with_options(hurl, FetchItOptions::new(Duration::from_hours(24))).await
 }
 
 pub async fn fetch_it_with_options<T: Serialize + DeserializeOwned + Clone>(
@@ -111,8 +112,15 @@ pub async fn fetch_it_with_options<T: Serialize + DeserializeOwned + Clone>(
             .read_to_struct::<CachedResponse>()
             .ok()
             .and_then(|cached_response| {
-                if let Ok(valid_body) = serde_json::from_value::<T>(cached_response.body)
-                {
+                let val_to_check = if options.include_response_headers {
+                    serde_json::json!({
+                        "response_headers": cached_response.response_headers,
+                        "body": cached_response.body,
+                    })
+                } else {
+                    cached_response.body
+                };
+                if let Ok(valid_body) = serde_json::from_value::<T>(val_to_check) {
                     Some((valid_body, cached_response.metadata))
                 } else {
                     cache_file
@@ -164,6 +172,7 @@ pub async fn fetch_it_with_options<T: Serialize + DeserializeOwned + Clone>(
                     expiration_date: Timestamp::now() + options.fresh_for,
                     etag: response_headers.custom_header("etag"),
                 },
+                response_headers,
                 body: body.clone(),
             };
             let stringified_response = serde_json::to_string_pretty(&cached_response)

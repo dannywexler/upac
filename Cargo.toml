@@ -6,6 +6,7 @@ resolver = "3"
 fluent-io.path = "../fluent-io"
 upac-api-client.path = "crates/upac-api-client"
 upac-db.path = "crates/upac-db"
+upac-fetching.path = "crates/upac-fetching"
 upac-tracing.path = "crates/upac-tracing"
 
 blake3 = "1.8.9"

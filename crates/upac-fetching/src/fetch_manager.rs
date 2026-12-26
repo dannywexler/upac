@@ -3,7 +3,7 @@ use std::{
     fmt::Display,
     hash::Hash,
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 use jiff::Timestamp;
@@ -60,7 +60,6 @@ impl<I: FetchableItem> FetchManager<I> {
     }
 
     async fn run(mut self) {
-        tokio::time::sleep(Duration::from_mins(3)).await;
         println!("FetchManager -> {} -> starting to run", self.name);
 
         loop {
@@ -72,21 +71,20 @@ impl<I: FetchableItem> FetchManager<I> {
 
                 if let Some(new_item_timestamp) = output {
                     let remaining_items = todoq.len();
-                    if remaining_items % 100 == 0 {
-                        println!(
-                            "FetchManager -> {} -> processed item: {} in {}",
-                            self.name,
-                            item,
-                            humanize_nanos(start.elapsed().as_nanos() as u64)
-                        );
-                        println!(
-                            "FetchManager -> {} -> there are now {} remaining items in todo queue",
-                            self.name, remaining_items,
-                        );
-                    }
+                    println!(
+                        "FetchManager -> {} -> processed item: {} in {}",
+                        self.name,
+                        item,
+                        humanize_nanos(start.elapsed().as_nanos() as u64)
+                    );
+                    println!(
+                        "FetchManager -> {} -> there are now {} remaining items in todo queue",
+                        self.name, remaining_items,
+                    );
                     self.younglings.push(item, Reverse(new_item_timestamp));
                 }
             }
+            println!("FetchManager -> {} -> bottom of loop", self.name);
 
             // TODO process younglings queue
 

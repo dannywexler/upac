@@ -99,6 +99,16 @@ pub struct GitRepoRow {
     pub homepage: Option<String>,
     pub is_archived: bool,
     pub stars: i32,
+    pub topic_01: Option<String>,
+    pub topic_02: Option<String>,
+    pub topic_03: Option<String>,
+    pub topic_04: Option<String>,
+    pub topic_05: Option<String>,
+    pub topic_06: Option<String>,
+    pub topic_07: Option<String>,
+    pub topic_08: Option<String>,
+    pub topic_09: Option<String>,
+    pub topic_10: Option<String>,
 }
 
 impl MigraTable<GitRepoRow> for GitRepoRow {
@@ -107,13 +117,23 @@ impl MigraTable<GitRepoRow> for GitRepoRow {
             .id(|c| c("id", Type::String))
             .column(|c| c("date_created", Type::Int))
             .column(|c| c("date_pushed", Type::Int).is_null())
-            .column(|c| c("date_updated", Type::Int))
+            .column(|c| c("date_updated", Type::Int).create_index())
             .column(|c| c("default_branch", Type::String))
             .column(|c| c("description", Type::String).is_null())
             .column(|c| c("forks", Type::Int))
             .column(|c| c("homepage", Type::String).is_null())
             .column(|c| c("is_archived", Type::Bool))
-            .column(|c| c("stars", Type::Int));
+            .column(|c| c("stars", Type::Int).create_index())
+            .column(|c| c("topic_01", Type::String).is_null())
+            .column(|c| c("topic_02", Type::String).is_null())
+            .column(|c| c("topic_03", Type::String).is_null())
+            .column(|c| c("topic_04", Type::String).is_null())
+            .column(|c| c("topic_05", Type::String).is_null())
+            .column(|c| c("topic_06", Type::String).is_null())
+            .column(|c| c("topic_07", Type::String).is_null())
+            .column(|c| c("topic_08", Type::String).is_null())
+            .column(|c| c("topic_09", Type::String).is_null())
+            .column(|c| c("topic_10", Type::String).is_null());
 
         Ok(MigrationStep::new(
             format!("create_{}", Self::table_name()).leak(),

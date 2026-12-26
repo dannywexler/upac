@@ -13,7 +13,7 @@ use upac_db::{
 };
 use upac_tracing::{AppService, start_child_span, start_root_span};
 
-use crate::{CollectResult, CollectableResult, DATA_FOLDER, OUCH};
+use crate::{CollectResult, CollectableResult, Collector, DATA_FOLDER, OUCH};
 
 static CARGO_DATA_FOLDER: LazyLock<Folder> =
     LazyLock::new(|| DATA_FOLDER.folder("cargo"));
@@ -27,18 +27,29 @@ static CARGO_DUMP_FILE: LazyLock<FluentFile> = LazyLock::new(|| {
 
 const CARGO_DUMP_URL: &str = "https://static.crates.io/db-dump.tar.gz";
 
-pub async fn collect_cargo() -> CollectResult {
-    let (_span, _guard) = start_root_span(AppService::Collect, "Cargo");
-    download_crates_dump().await?;
-    extract_crates_dump()?;
-    collect_crates().await?;
-    fastrace::flush();
-    Ok(())
+pub struct CargoCollector;
+
+impl Collector for CargoCollector {
+    fn name(&self) -> &'static str {
+        "Cargo"
+    }
+
+    async fn collect(&self) -> CollectResult<()> {
+        let (_span, _guard) = start_root_span(AppService::Collect, "Cargo");
+        download_crates_dump().await?;
+        extract_crates_dump()?;
+        collect_crates().await?;
+        fastrace::flush();
+        Ok(())
+    }
 }
 
 async fn download_crates_dump() -> CollectResult {
     let _sp = start_child_span(AppService::Download, "Cargo crates dump");
-    CARGO_DUMP_FILE.download(CARGO_DUMP_URL).await.err_msg()?;
+    CARGO_DUMP_FILE
+        .download(CARGO_DUMP_URL)
+        .await
+        .tried_to(|| "download crates dump file")?;
     println!("downloaded crates dump");
     Ok(())
 }
@@ -47,13 +58,13 @@ fn extract_crates_dump() -> CollectResult {
     let _sp = start_child_span(AppService::Extract, "Cargo crates dump file");
     CARGO_DUMP_FILE
         .archive_decompress(OUCH.clone(), CARGO_DUMP_FOLDER.clone())
-        .err_msg()?;
+        .tried_to(|| "extract crates dump")?;
     for csv_file in FluentFile::find_all(CARGO_DUMP_FOLDER.clone())
         .filter(|ff| ff.ext().is_some_and(|ext| ext == "csv"))
     {
         csv_file
             .move_to(&csv_file.with_folder(CARGO_DATA_FOLDER.clone()))
-            .err_msg()?;
+            .tried_to(|| "Move csv file to cargo data folder")?;
     }
     println!("extracted crates dump");
     Ok(())
@@ -72,9 +83,10 @@ async fn collect_crates() -> CollectResult {
     for version_download_item in
         FluentFile::new_with_ext(CARGO_DATA_FOLDER.clone(), "version_downloads", "csv")
             .read_to_structs::<DumpVersionDownload>()
-            .err_msg()?
+            .tried_to(|| "read version_downloads.csv")?
     {
-        let version_download_item = version_download_item.err_msg()?;
+        let version_download_item =
+            version_download_item.tried_to(|| "parse version_downloads.csv item")?;
         *version_downloads_map
             .entry(version_download_item.version_id)
             .or_default() += version_download_item.downloads;
@@ -84,9 +96,9 @@ async fn collect_crates() -> CollectResult {
     for dump_version in
         FluentFile::new_with_ext(CARGO_DATA_FOLDER.clone(), "versions", "csv")
             .read_to_structs::<DumpVersion>()
-            .err_msg()?
+            .tried_to(|| "read versions.csv")?
     {
-        let dump_version = dump_version.err_msg()?;
+        let dump_version = dump_version.tried_to(|| "read versions.csv item")?;
         *crate_all_time_downloads_map
             .entry(dump_version.crate_id)
             .or_default() += dump_version.downloads;
@@ -111,10 +123,10 @@ async fn collect_crates() -> CollectResult {
     for (index, dump_crate) in
         FluentFile::new_with_ext(CARGO_DATA_FOLDER.clone(), "crates", "csv")
             .read_to_structs::<DumpCrate>()
-            .err_msg()?
+            .tried_to(|| "read crates.csv")?
             .enumerate()
     {
-        let dump_crate = dump_crate.err_msg()?;
+        let dump_crate = dump_crate.tried_to(|| "read crates.csv item")?;
         let matching_version = crate_version_map
             .get(&dump_crate.id)
             .ok_or_else(|| format!("Missing crate {} in map", dump_crate.id))?;
@@ -190,7 +202,13 @@ async fn collect_crates() -> CollectResult {
             version: matching_version.num.clone(),
         };
 
-        let outcome = UpkgRow::upsert(crate_row.clone()).await.err_msg()?;
+        let outcome = UpkgRow::upsert(crate_row.clone()).await.tried_to(|| {
+            let pretty_crate =
+                serde_json::to_string_pretty(&crate_row).unwrap_or_else(|err_msg| {
+                    format!("Couldnt stringify cargo crate row to json: {err_msg}")
+                });
+            format!("upsert cargo crate: {}", pretty_crate)
+        })?;
         match outcome {
             UpsertOutcome::Inserted => total_inserted += 1,
             UpsertOutcome::Updated => total_updated += 1,
