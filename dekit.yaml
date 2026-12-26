@@ -18,6 +18,9 @@ tasks:
     cwd: "crates/upac-website"
     type: job
 
+  bacon:
+    cmd: ["bacon"]
+
   fmt:
     cmd: ["cargo", "fmt"]
     type: job

@@ -9,8 +9,9 @@ fluent-io.workspace = true
 upac-tracing.workspace = true
 
 blake3.workspace = true
-tokio.workspace = true
-reqwest.workspace = true
 jiff.workspace = true
+priority-queue.workspace = true
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tokio.workspace = true
