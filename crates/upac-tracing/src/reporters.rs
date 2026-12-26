@@ -41,7 +41,10 @@ impl Reporter for SimpleConsoleSpanReporter {
                 .unwrap_or_else(|| panic!("Span was missing {SERVICE_NAME_KEY} attr!"))
                 .1
                 .to_string();
-            if self.in_collection_mode && service_name == AppService::Db.to_string() {
+            if self.in_collection_mode
+                && (service_name == AppService::Db.to_string()
+                    || service_name == AppService::Fetch.to_string())
+            {
                 continue;
             }
             let span_name = span.name;
@@ -59,7 +62,7 @@ impl Reporter for SimpleConsoleSpanReporter {
     }
 }
 
-fn humanize_nanos(duration_ns: u64) -> String {
+pub fn humanize_nanos(duration_ns: u64) -> String {
     let (complete_seconds, rem_nanos) = div_rem(duration_ns, 1_000_000_000);
     let complete_millis = rem_nanos / 1_000_000;
     if complete_millis == 0 {

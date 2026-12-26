@@ -15,9 +15,48 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use upac_tracing::{AppService, FetchCacheStatus, start_child_span};
 
+const MIN_API_DELAY_MS: u64 = 120;
+const MAX_API_DELAY_MS: u64 = 750;
+
+pub const GITHUB_API: &str = "https://api.github.com";
+
+static GITHUB_TOKEN: LazyLock<String> =
+    LazyLock::new(|| std::env::var("GITHUB_TOKEN").expect("Must have GITHUB_TOKEN"));
+
+static GITHUB_API_HEADERS: LazyLock<[(String, String); 4]> = LazyLock::new(|| {
+    let bearer_auth = format!("Bearer {}", *GITHUB_TOKEN);
+    [
+        ("Accept".into(), "application/vnd.github+json".into()),
+        ("Authorization".into(), bearer_auth),
+        ("User-Agent".into(), "upac".into()),
+        ("X-GitHub-Api-Version".into(), "2026-03-10".into()),
+    ]
+});
+
 static FETCH_DATA_FOLDER: LazyLock<Folder> = LazyLock::new(|| {
     Folder::new(std::env::var("DATA_FOLDER").unwrap_or("data".into())).folder("fetch")
 });
+
+pub struct FetchItOptions {
+    fresh_for: Duration,
+    include_response_headers: bool,
+}
+
+impl FetchItOptions {
+    pub fn new(fresh_for: Duration) -> Self {
+        Self {
+            fresh_for,
+            include_response_headers: false,
+        }
+    }
+
+    pub fn include_response_headers(self) -> Self {
+        Self {
+            fresh_for: self.fresh_for,
+            include_response_headers: true,
+        }
+    }
+}
 
 #[derive(Debug, Deserialize)]
 enum AnyFetchResponse {
@@ -47,14 +86,26 @@ struct CachedItemMetadata {
 
 pub async fn fetch_it<T: Serialize + DeserializeOwned + Clone>(
     hurl: &Hurl,
-    fresh_for: Duration,
+) -> Result<T, FetchError> {
+    fetch_it_with_options(hurl, FetchItOptions::new(Duration::ZERO)).await
+}
+
+pub async fn fetch_it_with_options<T: Serialize + DeserializeOwned + Clone>(
+    hurl: &Hurl,
+    options: FetchItOptions,
 ) -> Result<T, FetchError> {
     let simple_url = hurl.to_string();
+    let url_is_for_api = simple_url.starts_with(GITHUB_API);
     let simple_url = simple_url.trim_start_matches("https://");
     let span = start_child_span(AppService::Fetch, simple_url);
-    let cache_file = cache_file_for_hurl(&hurl);
+    let cache_file = cache_file_for_hurl(hurl);
     let mut ff = FluentFetch::base_url(hurl.clone());
 
+    if url_is_for_api {
+        for (hdr_key, hdr_val) in GITHUB_API_HEADERS.iter() {
+            ff.set_custom_header(hdr_key, hdr_val);
+        }
+    }
     let maybe_cached_data =
         cache_file
             .read_to_struct::<CachedResponse>()
@@ -82,6 +133,7 @@ pub async fn fetch_it<T: Serialize + DeserializeOwned + Clone>(
         }
     }
 
+    let request_start_time = tokio::time::Instant::now();
     let valid_response = ff.get::<AnyFetchResponse>().await?;
     match valid_response {
         AnyFetchResponse::OK {
@@ -90,7 +142,15 @@ pub async fn fetch_it<T: Serialize + DeserializeOwned + Clone>(
             request_headers,
             response_headers,
         } => {
-            let valid_body = serde_json::from_value::<T>(body.clone()).map_err(
+            let response_body = if options.include_response_headers {
+                serde_json::json!({
+                    "body": body.clone(),
+                    "response_headers": response_headers,
+                })
+            } else {
+                body.clone()
+            };
+            let valid_body = serde_json::from_value::<T>(response_body).map_err(
                 |serde_json_error| FetchError {
                     request_url,
                     request_headers,
@@ -101,7 +161,7 @@ pub async fn fetch_it<T: Serialize + DeserializeOwned + Clone>(
             let cached_response = CachedResponse {
                 metadata: CachedItemMetadata {
                     url: simple_url.to_string(),
-                    expiration_date: Timestamp::now() + fresh_for,
+                    expiration_date: Timestamp::now() + options.fresh_for,
                     etag: response_headers.custom_header("etag"),
                 },
                 body: body.clone(),
@@ -117,11 +177,22 @@ pub async fn fetch_it<T: Serialize + DeserializeOwned + Clone>(
                 FetchCacheStatus::Miss
             };
             span.fetch_outcome(simple_url, cache_status);
+            if url_is_for_api {
+                tokio::time::sleep_until(
+                    request_start_time + Duration::from_millis(MAX_API_DELAY_MS),
+                )
+                .await;
+            }
             Ok(valid_body)
         }
         AnyFetchResponse::NotModified { response_url } => {
             let existing_valid_body = maybe_cached_data.unwrap_or_else(|| panic!("Can only have gotten a NotModified response for {response_url} if provided an etag from a previously existing item"));
-
+            if url_is_for_api {
+                tokio::time::sleep_until(
+                    request_start_time + Duration::from_millis(MIN_API_DELAY_MS),
+                )
+                .await;
+            }
             span.fetch_outcome(simple_url, FetchCacheStatus::NotModified);
             Ok(existing_valid_body.0)
         }
@@ -145,7 +216,7 @@ mod test {
 
     use fluent_io::url::Hurl;
 
-    use crate::fetching::fetch_it;
+    use crate::fetching::{FetchItOptions, fetch_it_with_options};
 
     const BASE_URL: &str = "https://dummyjson.com/users/1";
     const DUR: Duration = Duration::from_secs(20);
@@ -154,7 +225,7 @@ mod test {
     async fn test_caching_fetch() {
         let hurl = Hurl::parse_string(BASE_URL).expect("valid url");
 
-        fetch_it::<serde_json::Value>(&hurl, DUR)
+        fetch_it_with_options::<serde_json::Value>(&hurl, FetchItOptions::new(DUR))
             .await
             .expect("Can fetch");
     }
