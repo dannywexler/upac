@@ -7799,6 +7799,7 @@ dependencies = [
  "serde",
  "serde_with",
  "sqlx",
+ "strum_macros",
  "tokio",
  "upac-tracing",
  "welds",

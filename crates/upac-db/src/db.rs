@@ -1,5 +1,3 @@
-use std::fmt::Display;
-
 use upac_tracing::{AppService, AppSpan, start_child_span};
 use welds::{check::Issue, migrations::MigrationFn};
 
@@ -18,42 +16,31 @@ pub const DB_NEWTYPE_COLUMNS: &[(&str, &str)] = &[
     ("Ymdh", "INTEGER"),
 ];
 
-#[derive(Debug)]
+#[derive(Debug, strum_macros::Display)]
 pub enum DbOp {
     Get,
     Insert,
     Update,
     Upsert,
+    BulkInsert,
+    BulkUpdate,
+    BulkUpsert,
+    BulkDelete,
 }
 
-impl Display for DbOp {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let msg = match self {
-            DbOp::Get => "Get",
-            DbOp::Insert => "Insert",
-            DbOp::Update => "Update",
-            DbOp::Upsert => "Upsert",
-        };
-        f.write_str(msg)
-    }
-}
-
-#[derive(Debug)]
+#[derive(Debug, strum_macros::Display)]
 pub enum UpsertOutcome {
     Inserted,
     Updated,
     Equal,
 }
 
-impl Display for UpsertOutcome {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let msg = match self {
-            UpsertOutcome::Inserted => "Inserted",
-            UpsertOutcome::Updated => "Updated",
-            UpsertOutcome::Equal => "Equal",
-        };
-        f.write_str(msg)
-    }
+pub struct BulkUpsertOutcome {
+    pub total: usize,
+    pub inserted: usize,
+    pub updated: usize,
+    pub deleted: usize,
+    pub equal: usize,
 }
 
 pub fn start_db_span(

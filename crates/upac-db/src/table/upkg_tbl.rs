@@ -4,20 +4,20 @@ use salvo::oapi::ToSchema;
 use serde::{Deserialize, Serialize};
 use welds::{
     WeldsError, WeldsModel,
+    exts::VecStateExt,
     migrations::{MigrationStep, TableState, create_table, types::Type},
     model_traits::PrimaryKeyValue,
-    query::builder::{ManualParam, QueryBuilder},
+    query::{
+        builder::{ManualParam, QueryBuilder},
+        clause::{AsFieldName, Basic, ClauseColVal, Text},
+    },
 };
 
 use crate::{
-    db_column_types::Ymdh,
-    db_connections::get_read_db_conn,
-    db_queries::UpkgQueryParams,
-    table::{
+    BulkUpsertOutcome, DbOp, db_column_types::Ymdh, db_connections::get_read_db_conn, db_queries::UpkgQueryParams, start_db_span, table::{
         cargo_tbl::CargoCrateInfo,
         git_tbl::{GitRepoId, GitRepoRow},
-    },
-    welds_extras::{CrudTable, MigraTable, OrderableNewType},
+    }, welds_extras::{CrudTable, MigraTable, OrderableNewType},
 };
 
 const ID_DELIMETER: &str = ":";
@@ -66,7 +66,7 @@ impl From<UpkgId> for UpkgIdPieces {
 }
 
 #[derive(
-    Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, sqlx::Type,
+    Debug, Default, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, sqlx::Type,
 )]
 #[sqlx(transparent)]
 pub struct UpkgId(String);
@@ -114,6 +114,17 @@ impl Display for UpkgId {
     }
 }
 
+pub trait FindableUpkgId {
+    fn like(self, v: UpkgPackageManager) -> Box<ClauseColVal<UpkgId>>;
+}
+
+impl FindableUpkgId for Basic<UpkgId> {
+    fn like(self, v: UpkgPackageManager) -> Box<ClauseColVal<UpkgId>> {
+        let inner = format!("{}{}%", v.to_string(), ID_DELIMETER);
+        Text::<UpkgId>::new(self.colname(), self.fieldname()).like(UpkgId(inner))
+    }
+}
+
 #[derive(
     Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, WeldsModel,
 )]
@@ -156,6 +167,23 @@ pub struct UpkgRow {
     // Cargo-specific columns
     pub cargo_all_time_downloads: Option<i64>,
     pub cargo_recent_downloads: Option<i64>,
+}
+
+impl UpkgRow {
+    pub async fn bulk_upsert_cargo_crates(
+        found_crates: Vec<UpkgRow>,
+    ) -> Result<BulkUpsertOutcome, WeldsError> {
+        let sp = start_db_span(DbOp::Get, Self::table_name(), "all matching rows");
+        let all_existing_items = UpkgRow::all()
+            .order_by_asc(|c| c.upkg_id)
+            .where_col(|c| c.upkg_id.like(UpkgPackageManager::Cargo))
+            .run(&get_read_db_conn().await)
+            .await?
+            .into_inners();
+        let mut sorted_crates = found_crates;
+        sorted_crates.sort_by_key(|c| c.upkg_id.clone());
+        Self::zz_bulk_upsert(all_existing_items, sorted_crates).await
+    }
 }
 
 impl MigraTable<UpkgRow> for UpkgRow {
@@ -210,6 +238,14 @@ impl CrudTable<UpkgRow> for UpkgRow {
         primary_key: <UpkgRow as PrimaryKeyValue>::PrimaryKeyType,
     ) -> QueryBuilder<UpkgRow> {
         UpkgRow::where_col(|c| c.upkg_id.equal(primary_key.clone()))
+    }
+
+    fn find_primary_keys(
+        primary_keys: &[<UpkgRow as PrimaryKeyValue>::PrimaryKeyType],
+    ) -> QueryBuilder<UpkgRow> {
+        UpkgRow::all()
+            .order_by_asc(|c| c.upkg_id)
+            .where_col(|c| c.upkg_id.in_list(primary_keys))
     }
 
     fn skip_text_search_columns() -> Vec<String> {

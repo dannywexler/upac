@@ -16,7 +16,7 @@ use crate::{
 };
 
 #[derive(
-    Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, sqlx::Type,
+    Debug, Default, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, sqlx::Type,
 )]
 #[sqlx(transparent)]
 pub struct GitRepoId(String);
@@ -147,5 +147,13 @@ impl CrudTable<GitRepoRow> for GitRepoRow {
         primary_key: <GitRepoRow as PrimaryKeyValue>::PrimaryKeyType,
     ) -> QueryBuilder<GitRepoRow> {
         GitRepoRow::where_col(|c| c.id.equal(primary_key.clone()))
+    }
+
+    fn find_primary_keys(
+        primary_keys: &[<GitRepoRow as PrimaryKeyValue>::PrimaryKeyType],
+    ) -> QueryBuilder<GitRepoRow> {
+        GitRepoRow::all()
+            .order_by_asc(|c| c.id)
+            .where_col(|c| c.id.in_list(primary_keys))
     }
 }

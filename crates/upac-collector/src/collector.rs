@@ -85,12 +85,8 @@ pub async fn collect_all() {
     let mut tasks = JoinSet::new();
 
     let manager_name = "Github user repos";
-    println!("Spawning {manager_name} fetcher");
     let gitub_user_fetcher = FetchManager::<GithubUser>::spawn(manager_name, &mut tasks);
-    println!("Spawned {manager_name} fetcher");
-    println!("Adding user {grid}");
     gitub_user_fetcher.add_item(grid.clone());
-    println!("Added user {grid}");
 
     tasks.join_all().await;
     println!("All tasks finished");

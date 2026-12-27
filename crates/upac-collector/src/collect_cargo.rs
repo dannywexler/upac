@@ -7,9 +7,8 @@ use fluent_io::{
 use jiff::Timestamp;
 use serde::Deserialize;
 use upac_db::{
-    UpsertOutcome, normalize_url,
+    normalize_url,
     table::{cargo_tbl::CargoCrateRow, git_tbl::GitRepoId, upkg_tbl::UpkgRow},
-    welds_extras::CrudTable,
 };
 use upac_tracing::{AppService, start_child_span, start_root_span};
 
@@ -76,9 +75,8 @@ async fn collect_crates() -> CollectResult {
     let mut crate_recent_downloads_map = HashMap::<i64, i64>::new();
     let mut crate_version_map = HashMap::<i64, DumpVersion>::new();
     let mut version_downloads_map = HashMap::<i64, i64>::new();
-    let mut total_inserted: u64 = 0;
-    let mut total_updated: u64 = 0;
-    let mut total_equal: u64 = 0;
+
+    let mut upsert_rows = Vec::new();
 
     for version_download_item in
         FluentFile::new_with_ext(CARGO_DATA_FOLDER.clone(), "version_downloads", "csv")
@@ -126,7 +124,8 @@ async fn collect_crates() -> CollectResult {
             .tried_to(|| "read crates.csv")?
             .enumerate()
     {
-        let dump_crate = dump_crate.tried_to(|| "read crates.csv item")?;
+        let dump_crate =
+            dump_crate.tried_to(|| format!("read crates.csv item {index}"))?;
         let matching_version = crate_version_map
             .get(&dump_crate.id)
             .ok_or_else(|| format!("Missing crate {} in map", dump_crate.id))?;
@@ -201,30 +200,23 @@ async fn collect_crates() -> CollectResult {
             repository_id,
             version: matching_version.num.clone(),
         };
-
-        let outcome = UpkgRow::upsert(crate_row.clone()).await.tried_to(|| {
-            let pretty_crate =
-                serde_json::to_string_pretty(&crate_row).unwrap_or_else(|err_msg| {
-                    format!("Couldnt stringify cargo crate row to json: {err_msg}")
-                });
-            format!("upsert cargo crate: {}", pretty_crate)
-        })?;
-        match outcome {
-            UpsertOutcome::Inserted => total_inserted += 1,
-            UpsertOutcome::Updated => total_updated += 1,
-            UpsertOutcome::Equal => total_equal += 1,
-        };
-
+        upsert_rows.push(crate_row.into());
         if index % 40_000 == 0 {
-            println!("Processed crate {index}");
-            // println!("{crate_row:#?}")
+            println!(" processed crate {index}")
         }
     }
-    let total_crates = total_inserted + total_updated + total_equal;
-    span.collect_attr("cargo.total_inserted", total_inserted);
-    span.collect_attr("cargo.total_updated", total_updated);
-    span.collect_attr("cargo.total_equal", total_equal);
-    span.collect_attr("collect.cargo.total_crates", total_crates);
+
+    let total_crates = upsert_rows.len();
+
+    let outcome = UpkgRow::bulk_upsert_cargo_crates(upsert_rows)
+        .await
+        .tried_to(|| format!("Upsert {total_crates} cargo crate rows"))?;
+
+    span.collect_attr("cargo.total_crates", outcome.total);
+    span.collect_attr("cargo.inserted", outcome.inserted);
+    span.collect_attr("cargo.updated", outcome.updated);
+    span.collect_attr("cargo.deleted", outcome.deleted);
+    span.collect_attr("cargo.equal", outcome.equal);
 
     Ok(())
 }

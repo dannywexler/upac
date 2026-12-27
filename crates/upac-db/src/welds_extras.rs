@@ -1,27 +1,34 @@
 #![allow(async_fn_in_trait)]
 
-use std::fmt::{Debug, Display};
+use std::{
+    collections::HashMap,
+    fmt::{Debug, Display},
+    hash::Hash,
+};
 use welds::{
     Row, TransactStart, WeldsError,
     check::Issue,
+    connections::any::AnyClient,
     migrations::{MigrationStep, TableState},
     model_traits::{
         ColumnDefaultCheck, HasSchema, PrimaryKeyValue, TableColumns, TableInfo,
-        UpdateFromRow, WriteToArgs,
+        UniqueIdentifier, UpdateFromRow, WriteToArgs,
         hooks::{
             AfterCreate, AfterDelete, AfterUpdate, BeforeCreate, BeforeDelete,
             BeforeUpdate,
         },
     },
-    query::{builder::QueryBuilder, clause::ClauseColVal},
+    query::{builder::QueryBuilder, clause::ClauseColVal, insert::bulk_insert_with_ids},
     state::DbState,
 };
 
 use crate::{
-    DB_NEWTYPE_COLUMNS, DbOp, UpsertOutcome,
+    BulkUpsertOutcome, DB_NEWTYPE_COLUMNS, DbOp, UpsertOutcome,
     db_connections::{get_primary_db_conn, get_read_db_conn, get_replica_db_conn},
     start_db_span,
 };
+
+const BULK_CHUNK_SIZE: usize = 20_000;
 
 pub struct TableName(String);
 
@@ -93,6 +100,7 @@ where
         + BeforeCreate
         + BeforeDelete
         + BeforeUpdate
+        + Unpin
         + Clone
         + ColumnDefaultCheck
         + Debug
@@ -102,8 +110,8 @@ where
         + TryFrom<Row>
         + UpdateFromRow
         + WriteToArgs,
-    <Tbl as HasSchema>::Schema: TableInfo + TableColumns,
-    <Tbl as PrimaryKeyValue>::PrimaryKeyType: Clone + Display,
+    <Tbl as HasSchema>::Schema: TableInfo + TableColumns + UniqueIdentifier,
+    <Tbl as PrimaryKeyValue>::PrimaryKeyType: Clone + Display + Ord + Eq + Hash,
     WeldsError: From<<Tbl as TryFrom<Row>>::Error>,
 {
     fn table_name() -> TableName {
@@ -137,6 +145,10 @@ where
 
     fn find_self(
         primary_key: <Tbl as PrimaryKeyValue>::PrimaryKeyType,
+    ) -> QueryBuilder<Tbl>;
+
+    fn find_primary_keys(
+        primary_keys: &[<Tbl as PrimaryKeyValue>::PrimaryKeyType],
     ) -> QueryBuilder<Tbl>;
 
     async fn get(
@@ -254,6 +266,131 @@ where
         let outcome = UpsertOutcome::Inserted;
         span.db_attr(attr_key, outcome.to_string());
         Ok(outcome)
+    }
+
+    async fn zz_bulk_upsert(
+        existing_items: Vec<Tbl>,
+        new_items: Vec<Tbl>,
+    ) -> Result<BulkUpsertOutcome, WeldsError> {
+        let span = start_db_span(DbOp::BulkUpsert, Self::table_name(), "rows");
+        let new_items_count = new_items.len();
+        let mut to_insert = vec![];
+        let mut to_update = vec![];
+
+        let mut existing_items_map = HashMap::with_capacity(existing_items.len());
+        for existing_item in existing_items.into_iter() {
+            existing_items_map.insert(existing_item.primary_key_value(), existing_item);
+        }
+
+        for new_item in new_items {
+            if let Some(found_item) =
+                existing_items_map.remove(&new_item.primary_key_value())
+            {
+                if found_item != new_item {
+                    to_update.push(new_item);
+                }
+            } else {
+                to_insert.push(new_item);
+            }
+        }
+
+        let primary_client = get_primary_db_conn().await;
+        let maybe_replica_client = get_replica_db_conn().await;
+
+        if !to_insert.is_empty() {
+            Self::zz_bulk_insert(&to_insert, &primary_client).await?;
+            if let Some(replica_client) = maybe_replica_client.clone() {
+                Self::zz_bulk_insert(&to_insert, &replica_client).await?;
+            }
+        }
+
+        if !to_update.is_empty() {
+            Self::zz_bulk_update(&to_update, &primary_client).await?;
+            if let Some(replica_client) = maybe_replica_client.clone() {
+                Self::zz_bulk_update(&to_update, &replica_client).await?;
+            }
+        }
+
+        if !existing_items_map.is_empty() {
+            let pks_to_delete: Vec<_> =
+                existing_items_map.keys().map(|it| it.clone()).collect();
+            Self::zz_bulk_delete(&pks_to_delete, &primary_client).await?;
+            if let Some(replica_client) = maybe_replica_client.clone() {
+                Self::zz_bulk_delete(&pks_to_delete, &replica_client).await?;
+            }
+        }
+
+        let total = new_items_count;
+        let inserted = to_insert.len();
+        let updated = to_update.len();
+        let deleted = existing_items_map.len();
+        let equal = total - inserted - updated - deleted;
+
+        span.db_attr("bulk_upsert.total_rows", total);
+        span.db_attr("bulk_upsert.inserted", inserted);
+        span.db_attr("bulk_upsert.updated", updated);
+        span.db_attr("bulk_upsert.deleted", deleted);
+        span.db_attr("bulk_upsert.equal", equal);
+
+        Ok(BulkUpsertOutcome {
+            total,
+            inserted,
+            updated,
+            deleted,
+            equal,
+        })
+    }
+
+    async fn zz_bulk_insert(
+        insert_items: &[Tbl],
+        client: &AnyClient,
+    ) -> Result<(), WeldsError> {
+        let total_chunks = insert_items.len() / BULK_CHUNK_SIZE + 1;
+        for (idx, items_chunk) in insert_items.chunks(BULK_CHUNK_SIZE).enumerate() {
+            let span = start_db_span(DbOp::BulkInsert, Self::table_name(), "chunk");
+            span.db_attr("bulk_insert.chunk_num", idx + 1);
+            span.db_attr("bulk_insert.chunk_rows", items_chunk.len());
+            span.db_attr("bulk_insert.total_chunks", total_chunks);
+            bulk_insert_with_ids(client, items_chunk).await?;
+        }
+        Ok(())
+    }
+
+    async fn zz_bulk_update(
+        update_items: &[Tbl],
+        client: &AnyClient,
+    ) -> Result<(), WeldsError> {
+        let total_chunks = update_items.len() / BULK_CHUNK_SIZE + 1;
+        for (idx, items_chunk) in update_items.chunks(BULK_CHUNK_SIZE).enumerate() {
+            let span = start_db_span(DbOp::BulkUpdate, Self::table_name(), "chunk");
+            span.db_attr("bulk_update.chunk_num", idx + 1);
+            span.db_attr("bulk_update.chunk_rows", items_chunk.len());
+            span.db_attr("bulk_update.total_chunks", total_chunks);
+            let chunk_pks: Vec<_> = items_chunk
+                .iter()
+                .map(|it| it.primary_key_value())
+                .collect();
+            let txn = client.begin().await.map_err(WeldsError::Database)?;
+            Self::find_primary_keys(&chunk_pks).delete(&txn).await?;
+            bulk_insert_with_ids(&txn, items_chunk).await?;
+            txn.commit().await?;
+        }
+        Ok(())
+    }
+
+    async fn zz_bulk_delete(
+        primary_keys: &[<Tbl as PrimaryKeyValue>::PrimaryKeyType],
+        client: &AnyClient,
+    ) -> Result<(), WeldsError> {
+        let total_chunks = primary_keys.len() / BULK_CHUNK_SIZE + 1;
+        for (idx, items_chunk) in primary_keys.chunks(BULK_CHUNK_SIZE).enumerate() {
+            let span = start_db_span(DbOp::BulkDelete, Self::table_name(), "chunk");
+            span.db_attr("bulk_delete.chunk_num", idx + 1);
+            span.db_attr("bulk_delete.chunk_rows", items_chunk.len());
+            span.db_attr("bulk_delete.total_chunks", total_chunks);
+            Self::find_primary_keys(items_chunk).delete(client).await?;
+        }
+        Ok(())
     }
 }
 

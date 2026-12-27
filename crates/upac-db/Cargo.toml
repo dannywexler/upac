@@ -13,5 +13,6 @@ salvo.workspace = true
 serde.workspace = true
 serde_with.workspace = true
 sqlx.workspace = true
+strum_macros.workspace = true
 tokio.workspace = true
 welds.workspace = true
