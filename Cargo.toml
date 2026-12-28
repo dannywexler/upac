@@ -6,6 +6,7 @@ resolver = "3"
 fluent-io.path = "../fluent-io"
 upac-api-client.path = "crates/upac-api-client"
 upac-db.path = "crates/upac-db"
+upac-env.path = "crates/upac-env"
 upac-fetching.path = "crates/upac-fetching"
 upac-tracing.path = "crates/upac-tracing"
 
@@ -18,7 +19,7 @@ icons = { version = "0.19.0", features = ["dioxus"] }
 jiff = { version = "1.1.1", features = ["serde"] }
 priority-queue = "2.7.0"
 progenitor = "0.17.1"
-reqwest = { version = "0.13" }
+reqwest = { version = "0.13", features = ["blocking"] }
 salvo = { version = "1.3.0", default-features = false, features = [
     "catcher-json",
     "cors",

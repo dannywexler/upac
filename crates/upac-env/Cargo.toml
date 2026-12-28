@@ -1,0 +1,11 @@
+[package]
+name = "upac-env"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+dotenvy.workspace = true
+fluent-io.workspace = true
+
+

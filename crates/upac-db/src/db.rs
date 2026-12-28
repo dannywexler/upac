@@ -22,6 +22,7 @@ pub enum DbOp {
     Insert,
     Update,
     Upsert,
+    BulkGet,
     BulkInsert,
     BulkUpdate,
     BulkUpsert,

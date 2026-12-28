@@ -6,17 +6,22 @@ tasks:
 
   server:
     cmd: ["cargo", "run", "-rq", "-p", "upac-server"]
-    deps: ["fmt", "clippy"]
+    deps: ["fmt", "clippy", "seq"]
 
   collect:
     cmd: ["cargo", "run", "-rq", "-p", "upac-collector"]
-    deps: ["fmt", "clippy"]
+    deps: ["fmt", "clippy", "seq"]
     type: job
 
   fmt_rsx:
     cmd: ["dx", "fmt"]
     cwd: "crates/upac-website"
     type: job
+
+  seq:
+    cmd: ["podman", "compose", "up"]
+    cwd: "seq"
+    ready: { log: "Running as server" }
 
   bacon:
     cmd: ["bacon"]

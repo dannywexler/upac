@@ -34,17 +34,32 @@ impl Collector for CargoCollector {
     }
 
     async fn collect(&self) -> CollectResult<()> {
-        let (_span, _guard) = start_root_span(AppService::Collect, "Cargo");
+        let (span, _guard) = start_root_span(
+            AppService::Collect,
+            "Cargo crates. Found {collect.cargo.total_crates}: {collect.cargo.inserted} INS, {collect.cargo.updated} UPD, {collect.cargo.deleted} DEL, {collect.cargo.equal} EQL",
+        );
         download_crates_dump().await?;
         extract_crates_dump()?;
-        collect_crates().await?;
+
+        let to_upsert = collect_crates_from_csvs().await?;
+        let total_crates = to_upsert.len();
+
+        let outcome = UpkgRow::bulk_upsert_cargo_crates(to_upsert)
+            .await
+            .tried_to(|| format!("Upsert {total_crates} cargo crate rows"))?;
+
+        span.collect_attr("cargo.total_crates", outcome.total);
+        span.collect_attr("cargo.inserted", outcome.inserted);
+        span.collect_attr("cargo.updated", outcome.updated);
+        span.collect_attr("cargo.deleted", outcome.deleted);
+        span.collect_attr("cargo.equal", outcome.equal);
         fastrace::flush();
         Ok(())
     }
 }
 
 async fn download_crates_dump() -> CollectResult {
-    let _sp = start_child_span(AppService::Download, "Cargo crates dump");
+    let _sp = start_child_span(AppService::Download, "Cargo crates dump file");
     CARGO_DUMP_FILE
         .download(CARGO_DUMP_URL)
         .await
@@ -54,7 +69,7 @@ async fn download_crates_dump() -> CollectResult {
 }
 
 fn extract_crates_dump() -> CollectResult {
-    let _sp = start_child_span(AppService::Extract, "Cargo crates dump file");
+    let _sp = start_child_span(AppService::Extract, "Cargo crates dump csvs");
     CARGO_DUMP_FILE
         .archive_decompress(OUCH.clone(), CARGO_DUMP_FOLDER.clone())
         .tried_to(|| "extract crates dump")?;
@@ -69,8 +84,8 @@ fn extract_crates_dump() -> CollectResult {
     Ok(())
 }
 
-async fn collect_crates() -> CollectResult {
-    let span = start_child_span(AppService::Collect, "Cargo crates");
+async fn collect_crates_from_csvs() -> CollectResult<Vec<UpkgRow>> {
+    let _span = start_child_span(AppService::Collect, "Cargo crates from dump csvs");
     let mut crate_all_time_downloads_map = HashMap::<i64, i64>::new();
     let mut crate_recent_downloads_map = HashMap::<i64, i64>::new();
     let mut crate_version_map = HashMap::<i64, DumpVersion>::new();
@@ -206,19 +221,7 @@ async fn collect_crates() -> CollectResult {
         }
     }
 
-    let total_crates = upsert_rows.len();
-
-    let outcome = UpkgRow::bulk_upsert_cargo_crates(upsert_rows)
-        .await
-        .tried_to(|| format!("Upsert {total_crates} cargo crate rows"))?;
-
-    span.collect_attr("cargo.total_crates", outcome.total);
-    span.collect_attr("cargo.inserted", outcome.inserted);
-    span.collect_attr("cargo.updated", outcome.updated);
-    span.collect_attr("cargo.deleted", outcome.deleted);
-    span.collect_attr("cargo.equal", outcome.equal);
-
-    Ok(())
+    Ok(upsert_rows)
 }
 
 fn parse_multi_values(to_parse: &str) -> impl Iterator<Item = String> {

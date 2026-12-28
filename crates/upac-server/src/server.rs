@@ -7,8 +7,7 @@ use salvo::{
 };
 use upac_db::db_connections::get_read_db_conn;
 use upac_tracing::{
-    AppService, SERVICE_NAME_KEY, SKIP_THIS_SPAN, SimpleConsoleSpanReporter,
-    start_child_span,
+    AppService, SERVICE_NAME_KEY, SKIP_THIS_SPAN, init_tracing, start_child_span,
 };
 
 use crate::routes::api_endpoints;
@@ -46,10 +45,7 @@ pub async fn start_server() {
     println!("Route structure:");
     println!("{router:#?}");
 
-    fastrace::set_reporter(
-        SimpleConsoleSpanReporter::for_server(),
-        fastrace::collector::Config::default(),
-    );
+    init_tracing();
     let cors = Cors::new()
         .allow_origin(Any)
         .allow_methods([Method::GET])

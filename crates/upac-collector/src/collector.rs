@@ -3,8 +3,9 @@ use std::{fmt::Display, sync::LazyLock, time::Instant};
 use fluent_io::{command::OuchBinary, folder::Folder};
 use tokio::task::JoinSet;
 use upac_db::{db_connections::get_read_db_conn, db_sync, table::git_tbl::GitRepoId};
+use upac_env::APP_ENV;
 use upac_fetching::fetch_manager::FetchManager;
-use upac_tracing::{SimpleConsoleSpanReporter, humanize_nanos};
+use upac_tracing::init_tracing;
 
 use crate::{collect_cargo::CargoCollector, collect_git_repos::GithubUser};
 
@@ -49,12 +50,9 @@ fn all_collectors() -> Vec<impl Collector> {
 
 pub async fn collect_all() {
     println!("Data folder: {}", *DATA_FOLDER);
-    let _ = dotenvy::dotenv();
+    println!("{}", APP_ENV.to_string());
     get_read_db_conn().await;
-    fastrace::set_reporter(
-        SimpleConsoleSpanReporter::for_collector(),
-        fastrace::collector::Config::default(),
-    );
+    init_tracing();
     db_sync().await;
     for collector in all_collectors() {
         let start = Instant::now();
@@ -64,9 +62,9 @@ pub async fn collect_all() {
             .await
             .map(|_| {
                 println!(
-                    "Successfully collected {} in {}",
+                    "Successfully collected {} in {:?}",
                     collector.name(),
-                    humanize_nanos(start.elapsed().as_nanos() as u64)
+                    start.elapsed()
                 );
             })
             .unwrap_or_else(|err_msg| {

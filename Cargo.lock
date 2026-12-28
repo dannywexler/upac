@@ -5747,6 +5747,7 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "encoding_rs",
+ "futures-channel",
  "futures-core",
  "futures-util",
  "h2",
@@ -7785,6 +7786,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "upac-db",
+ "upac-env",
  "upac-fetching",
  "upac-tracing",
 ]
@@ -7803,6 +7805,14 @@ dependencies = [
  "tokio",
  "upac-tracing",
  "welds",
+]
+
+[[package]]
+name = "upac-env"
+version = "0.1.0"
+dependencies = [
+ "dotenvy",
+ "fluent-io",
 ]
 
 [[package]]
@@ -7840,8 +7850,11 @@ name = "upac-tracing"
 version = "0.1.0"
 dependencies = [
  "fastrace",
+ "jiff 1.1.1",
+ "reqwest 0.13.5",
  "serde_json",
  "strum_macros",
+ "upac-env",
 ]
 
 [[package]]

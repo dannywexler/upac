@@ -14,10 +14,16 @@ use welds::{
 };
 
 use crate::{
-    BulkUpsertOutcome, DbOp, db_column_types::Ymdh, db_connections::get_read_db_conn, db_queries::UpkgQueryParams, start_db_span, table::{
+    BulkUpsertOutcome, DbOp,
+    db_column_types::Ymdh,
+    db_connections::get_read_db_conn,
+    db_queries::UpkgQueryParams,
+    start_db_span,
+    table::{
         cargo_tbl::CargoCrateInfo,
         git_tbl::{GitRepoId, GitRepoRow},
-    }, welds_extras::{CrudTable, MigraTable, OrderableNewType},
+    },
+    welds_extras::{CrudTable, MigraTable, OrderableNewType},
 };
 
 const ID_DELIMETER: &str = ":";
@@ -120,7 +126,7 @@ pub trait FindableUpkgId {
 
 impl FindableUpkgId for Basic<UpkgId> {
     fn like(self, v: UpkgPackageManager) -> Box<ClauseColVal<UpkgId>> {
-        let inner = format!("{}{}%", v.to_string(), ID_DELIMETER);
+        let inner = format!("{v}{ID_DELIMETER}%");
         Text::<UpkgId>::new(self.colname(), self.fieldname()).like(UpkgId(inner))
     }
 }
@@ -173,16 +179,26 @@ impl UpkgRow {
     pub async fn bulk_upsert_cargo_crates(
         found_crates: Vec<UpkgRow>,
     ) -> Result<BulkUpsertOutcome, WeldsError> {
-        let sp = start_db_span(DbOp::Get, Self::table_name(), "all matching rows");
+        let all_existing_items = Self::find_all_cargo_crates().await?;
+        let mut sorted_crates = found_crates;
+        sorted_crates.sort_by_key(|c| c.upkg_id.clone());
+        Self::zz_bulk_upsert(all_existing_items, sorted_crates).await
+    }
+
+    async fn find_all_cargo_crates() -> Result<Vec<UpkgRow>, WeldsError> {
+        let span = start_db_span(
+            DbOp::BulkGet,
+            Self::table_name(),
+            "that are cargo crates. Found {db.bulk_get.found_rows}",
+        );
         let all_existing_items = UpkgRow::all()
             .order_by_asc(|c| c.upkg_id)
             .where_col(|c| c.upkg_id.like(UpkgPackageManager::Cargo))
             .run(&get_read_db_conn().await)
             .await?
             .into_inners();
-        let mut sorted_crates = found_crates;
-        sorted_crates.sort_by_key(|c| c.upkg_id.clone());
-        Self::zz_bulk_upsert(all_existing_items, sorted_crates).await
+        span.db_attr("bulk_get.found_rows", all_existing_items.len());
+        Ok(all_existing_items)
     }
 }
 

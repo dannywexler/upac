@@ -16,7 +16,6 @@ use upac_fetching::{
     fetch_manager::FetchableItem,
     fetching::{FetchItOptions, GITHUB_API, fetch_it_with_options},
 };
-use upac_tracing::humanize_nanos;
 
 static GITHUB_API_HURL: LazyLock<Hurl> = LazyLock::new(|| {
     Hurl::parse_string(GITHUB_API).expect("Github api must be a valid Hurl")
@@ -156,10 +155,10 @@ impl FetchableItem for GithubUser {
             .ok()?;
             let found_repos = valid_response.body;
             println!(
-                "Fetched page {page} of github.com/{}. Found {} repos in {}",
+                "Fetched page {page} of github.com/{}. Found {} repos in {:?}",
                 self.0,
                 found_repos.len(),
-                humanize_nanos(start.elapsed().as_nanos() as u64)
+                start.elapsed()
             );
             let most_recently_updated = found_repos[found_repos.len() - 1].updated_at;
 
@@ -171,10 +170,7 @@ impl FetchableItem for GithubUser {
                     GitRepoRow::upsert(found_repo)
                         .await
                         .unwrap_or_else(|err| panic!("Must be able to insert GitRepoRow {full_name}\nGot error: {err}"));
-                    println!(
-                        "Saved {full_name} to db in {}",
-                        humanize_nanos(save_start.elapsed().as_nanos() as u64)
-                    );
+                    println!("Saved {full_name} to db in {:?}", save_start.elapsed());
                 }
             });
 

@@ -9,7 +9,6 @@ use std::{
 use jiff::Timestamp;
 use priority_queue::PriorityQueue;
 use tokio::{sync::Notify, task::JoinSet};
-use upac_tracing::humanize_nanos;
 
 pub trait FetchableItem: Hash + Eq + Clone + Display + Send + Sync + 'static {
     fn fetch_item(&self) -> impl Future<Output = Option<Timestamp>> + Send;
@@ -72,10 +71,10 @@ impl<I: FetchableItem> FetchManager<I> {
                 if let Some(new_item_timestamp) = output {
                     let remaining_items = todoq.len();
                     println!(
-                        "FetchManager -> {} -> processed item: {} in {}",
+                        "FetchManager -> {} -> processed item: {} in {:?}",
                         self.name,
                         item,
-                        humanize_nanos(start.elapsed().as_nanos() as u64)
+                        start.elapsed()
                     );
                     println!(
                         "FetchManager -> {} -> there are now {} remaining items in todo queue",

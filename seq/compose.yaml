@@ -1,0 +1,15 @@
+services:
+
+  seq-logs:
+    image: datalust/seq
+    environment:
+      ACCEPT_EULA: Y
+      SEQ_FIRSTRUN_ADMINPASSWORD: seq-pass
+    ports:
+      - 8767:80
+    restart: unless-stopped
+    volumes:
+      - seq-vol:/data
+
+volumes:
+  seq-vol:
