@@ -86,12 +86,19 @@ pub async fn collect_all() {
         .try_into()
         .expect("Valid GithubUser");
 
+    let serde_user: GithubUser = "https://github.com/serde-rs/serde"
+        .parse::<GitRepoId>()
+        .expect("Valid GitRepoId")
+        .try_into()
+        .expect("Valid GithubUser");
+
     let mut tasks = JoinSet::new();
 
     let manager_name = "Github user repos";
     let gitub_user_fetcher = FetchManager::<GithubUser>::spawn(manager_name, &mut tasks);
-    gitub_user_fetcher.add_item(fastrace_user.clone());
-    gitub_user_fetcher.add_item(dtolnay_user.clone());
+    gitub_user_fetcher.add_item(fastrace_user);
+    gitub_user_fetcher.add_item(dtolnay_user);
+    gitub_user_fetcher.add_item(serde_user);
 
     tasks.join_all().await;
     println!("All tasks finished");

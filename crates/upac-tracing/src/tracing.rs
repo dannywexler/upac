@@ -2,7 +2,7 @@ use std::fmt::Display;
 
 use fastrace::{collector::SpanContext, local::LocalParentGuard};
 
-use crate::SERVICE_NAME_KEY;
+use crate::{EXCEPTION_KEY, SERVICE_NAME_KEY};
 
 #[derive(strum_macros::Display)]
 pub enum FetchCacheStatus {
@@ -50,6 +50,11 @@ impl AppSpan {
     pub fn db_primary_key(&self, column_name: String, value: impl Display) {
         self.add_attr("primary_key.column", column_name);
         self.add_attr("primary_key.value", value.to_string());
+    }
+
+    pub fn record_exception(&self, exception_details: String) {
+        self.inner
+            .add_property(|| (EXCEPTION_KEY, exception_details));
     }
 }
 

@@ -9,6 +9,7 @@ use crate::reporters::seq_reporter::SeqSpanReporter;
 
 pub const SERVICE_NAME_KEY: &str = "service.name";
 pub const SKIP_THIS_SPAN: &str = "SKIP_THIS_SPAN";
+pub const EXCEPTION_KEY: &str = "exception";
 
 pub fn init_tracing() {
     let client = std::thread::spawn(Client::new)

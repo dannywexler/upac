@@ -6,7 +6,7 @@ use reqwest::{
 };
 use upac_env::APP_ENV;
 
-use crate::{SERVICE_NAME_KEY, SKIP_THIS_SPAN};
+use crate::{EXCEPTION_KEY, SERVICE_NAME_KEY, SKIP_THIS_SPAN};
 
 const PERIOD_SPACE: &str = ". ";
 const PERIOD_SPACE_PLACEHOLDER: &str = "_PERIOD_SPACE_";
@@ -71,6 +71,10 @@ fn to_seq_span(sp: SpanRecord) -> String {
 
             val["Application"] = service_name.into();
             val["@mt"] = span_name.into();
+        } else if p_key == EXCEPTION_KEY {
+            println!("seq_reporter -> found exception: {p_val}");
+            val["@x"] = p_val.into();
+            val["@l"] = "ERROR".into();
         } else {
             let p_key = p_key.to_string().replace(".", "_");
             if let Ok(num_val) = p_val.parse::<u64>() {

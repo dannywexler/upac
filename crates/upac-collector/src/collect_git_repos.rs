@@ -8,10 +8,7 @@ use std::{
 use fluent_io::{fetch::headers::ResponseHeaders, url::Hurl};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
-use upac_db::{
-    table::git_tbl::{GitRepoId, GitRepoRow},
-    welds_extras::CrudTable,
-};
+use upac_db::table::git_tbl::{GitRepoId, GitRepoRow};
 use upac_fetching::{
     fetch_manager::FetchableItem,
     fetching::{FetchItOptions, GITHUB_API, fetch_it_with_options},
@@ -131,7 +128,8 @@ struct GithubUserReposResponse {
 }
 
 impl FetchableItem for GithubUser {
-    async fn fetch_item(&self) -> Option<Timestamp> {
+    async fn fetch_item(&self) -> Result<Timestamp, String> {
+        let mut to_upsert = vec![];
         let mut page = 1;
         loop {
             let mut hurl = GITHUB_API_HURL.clone();
@@ -141,18 +139,13 @@ impl FetchableItem for GithubUser {
                 .add_query(format!(
                     "sort=updated&direction=asc&per_page=100&page={page}"
                 ));
-            println!("Fetching page {page} of github.com/{}", self.0);
             let start = Instant::now();
             let valid_response = fetch_it_with_options::<GithubUserReposResponse>(
                 &hurl,
-                FetchItOptions::new(Duration::from_hours(24)).include_response_headers(),
+                FetchItOptions::new(Duration::from_secs(24)).include_response_headers(),
             )
             .await
-            .map_err(|fetch_error| {
-                println!("ERROR fetching github user {}", self.0);
-                println!("{fetch_error}");
-            })
-            .ok()?;
+            .map_err(|er| er.to_string())?;
             let found_repos = valid_response.body;
             println!(
                 "Fetched page {page} of github.com/{}. Found {} repos in {:?}",
@@ -161,25 +154,19 @@ impl FetchableItem for GithubUser {
                 start.elapsed()
             );
             let most_recently_updated = found_repos[found_repos.len() - 1].updated_at;
-
-            tokio::spawn(async move {
-                for found_repo in found_repos {
-                    let full_name =
-                        format!("github.com/{}", found_repo.full_name.clone());
-                    let save_start = Instant::now();
-                    GitRepoRow::upsert(found_repo)
-                        .await
-                        .unwrap_or_else(|err| panic!("Must be able to insert GitRepoRow {full_name}\nGot error: {err}"));
-                    println!("Saved {full_name} to db in {:?}", save_start.elapsed());
-                }
-            });
+            for found_repo in found_repos {
+                to_upsert.push(found_repo.into())
+            }
 
             if let Some(lnk) = valid_response.response_headers.custom_header("link")
                 && lnk.contains(r#">; rel="next", <https://"#)
             {
                 page += 1;
             } else {
-                return Some(most_recently_updated);
+                GitRepoRow::bulk_upsert(to_upsert)
+                    .await
+                    .map_err(|er| er.to_string())?;
+                return Ok(most_recently_updated);
             }
         }
     }

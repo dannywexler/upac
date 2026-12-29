@@ -2,16 +2,18 @@ use std::{fmt::Display, str::FromStr};
 
 use serde::Serialize;
 use welds::{
-    WeldsModel,
+    WeldsError, WeldsModel,
+    exts::VecStateExt,
     migrations::{MigrationStep, TableState, create_table, types::Type},
     model_traits::PrimaryKeyValue,
     query::builder::QueryBuilder,
 };
 
 use crate::{
-    HTTP_PREFIX, HTTPS_PREFIX,
+    BulkUpsertOutcome, DbOp, HTTP_PREFIX, HTTPS_PREFIX,
     db_column_types::Ymdh,
-    normalize_url,
+    db_connections::get_read_db_conn,
+    normalize_url, start_db_span,
     welds_extras::{CrudTable, MigraTable},
 };
 
@@ -109,6 +111,38 @@ pub struct GitRepoRow {
     pub topic_08: Option<String>,
     pub topic_09: Option<String>,
     pub topic_10: Option<String>,
+}
+
+impl GitRepoRow {
+    pub async fn bulk_upsert(
+        found_git_repos: Vec<GitRepoRow>,
+    ) -> Result<BulkUpsertOutcome, WeldsError> {
+        let primary_keys: Vec<_> = found_git_repos
+            .iter()
+            .map(|item| item.primary_key_value())
+            .collect();
+        let existing_rows = Self::find_matching_rows(&primary_keys).await?;
+        let mut sorted_repos = found_git_repos;
+        sorted_repos.sort_by_key(|r| r.id.clone());
+        Self::zz_bulk_upsert(existing_rows, sorted_repos).await
+    }
+
+    async fn find_matching_rows(
+        primary_keys: &[<Self as PrimaryKeyValue>::PrimaryKeyType],
+    ) -> Result<Vec<Self>, WeldsError> {
+        let span = start_db_span(
+            DbOp::BulkGet,
+            Self::table_name(),
+            "matching {bulk_get.primary_keys} primary keys",
+        );
+        span.add_attr("bulk_get.primary_keys", primary_keys.len());
+        let all_rows = Self::find_primary_keys(primary_keys)
+            .run(&get_read_db_conn().await)
+            .await?
+            .into_inners();
+        span.add_attr("bulk_get.found_rows", all_rows.len());
+        Ok(all_rows)
+    }
 }
 
 impl MigraTable<GitRepoRow> for GitRepoRow {
