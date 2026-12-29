@@ -21,59 +21,46 @@ pub enum AppService {
     Download,
     Extract,
     Fetch,
+    FetchManager,
     Git,
 }
 
 pub struct AppSpan {
     inner: fastrace::Span,
+    app_service: String,
 }
 
 impl AppSpan {
     pub fn add_attr(&self, key: impl AsRef<str>, value: impl Into<serde_json::Value>) {
-        self.inner
-            .add_property(|| (key.as_ref().to_string(), value.into().to_string()));
-    }
-
-    pub fn collect_attr(
-        &self,
-        key: impl AsRef<str>,
-        value: impl Into<serde_json::Value>,
-    ) {
-        self.prefixed_attr("collect", key, value);
-    }
-
-    pub fn db_attr(&self, key: impl AsRef<str>, value: impl Into<serde_json::Value>) {
-        self.prefixed_attr("db", key, value);
+        let key = key
+            .as_ref()
+            .trim_start_matches(self.app_service.as_str())
+            .trim_start_matches('.');
+        let key = format!("{}.{}", self.app_service, key);
+        let mut value = value.into().to_string();
+        if value.starts_with('"') {
+            value.remove(0);
+        }
+        if value.ends_with('"') {
+            value.pop();
+        }
+        self.inner.add_property(|| (key, value));
     }
 
     pub fn db_primary_key(&self, column_name: String, value: impl Display) {
-        self.db_attr("primary_key.column", column_name);
-        self.db_attr("primary_key.value", value.to_string());
-    }
-
-    pub fn fetch_outcome(&self, url: impl AsRef<str>, status: FetchCacheStatus) {
-        let prefix = "fetch";
-        self.prefixed_attr(prefix, "url", url.as_ref());
-        self.prefixed_attr(prefix, "cache_status", status.to_string());
-    }
-
-    fn prefixed_attr(
-        &self,
-        prefix: impl AsRef<str>,
-        key: impl AsRef<str>,
-        value: impl Into<serde_json::Value>,
-    ) {
-        let prefix = format!("{}.", prefix.as_ref().trim_end_matches('.'));
-        let prefix = prefix.as_str();
-
-        let key = key.as_ref().trim_start_matches(prefix);
-        self.add_attr(format!("{}{}", prefix, key), value);
+        self.add_attr("primary_key.column", column_name);
+        self.add_attr("primary_key.value", value.to_string());
     }
 }
 
-impl From<fastrace::Span> for AppSpan {
-    fn from(value: fastrace::Span) -> Self {
-        AppSpan { inner: value }
+impl AppSpan {
+    pub fn new(ft_span: fastrace::Span, app_service: AppService) -> Self {
+        let app_service = app_service.to_string();
+        ft_span.add_property(|| (SERVICE_NAME_KEY, app_service.clone()));
+        AppSpan {
+            inner: ft_span,
+            app_service,
+        }
     }
 }
 
@@ -82,14 +69,13 @@ pub fn start_root_span(
     span_name: impl AsRef<str>,
 ) -> (AppSpan, LocalParentGuard) {
     let root_span =
-        fastrace::Span::root(span_name.as_ref().to_string(), SpanContext::random())
-            .with_property(|| (SERVICE_NAME_KEY, app_service.to_string()));
+        fastrace::Span::root(span_name.as_ref().to_string(), SpanContext::random());
     let local_parent = root_span.set_local_parent();
-    (root_span.into(), local_parent)
+    let app_span = AppSpan::new(root_span, app_service);
+    (app_span, local_parent)
 }
 
 pub fn start_child_span(app_service: AppService, span_name: impl AsRef<str>) -> AppSpan {
-    fastrace::Span::enter_with_local_parent(span_name.as_ref().to_string())
-        .with_property(|| (SERVICE_NAME_KEY, app_service.to_string()))
-        .into()
+    let ft_span = fastrace::Span::enter_with_local_parent(span_name.as_ref().to_string());
+    AppSpan::new(ft_span, app_service)
 }

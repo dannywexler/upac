@@ -252,19 +252,19 @@ where
         if let Some(existing_row) = Self::get(row.primary_key_value()).await? {
             if row == existing_row.into_inner() {
                 let outcome = UpsertOutcome::Equal;
-                span.db_attr(attr_key, outcome.to_string());
+                span.add_attr(attr_key, outcome.to_string());
                 return Ok(outcome);
             } else {
                 Self::update(row).await?;
                 let outcome = UpsertOutcome::Updated;
-                span.db_attr(attr_key, outcome.to_string());
+                span.add_attr(attr_key, outcome.to_string());
                 return Ok(outcome);
             }
         }
 
         Self::insert(row).await?;
         let outcome = UpsertOutcome::Inserted;
-        span.db_attr(attr_key, outcome.to_string());
+        span.add_attr(attr_key, outcome.to_string());
         Ok(outcome)
     }
 
@@ -275,11 +275,11 @@ where
         let span = start_db_span(
             DbOp::BulkUpsert,
             Self::table_name(),
-            "{db.bulk_upsert.total} TOTAL: {db.bulk_upsert.inserted} INS, {db.bulk_upsert.updated} UPD, {db.bulk_upsert.deleted} DEL, {db.bulk_upsert.equal} EQ",
+            "{bulk_upsert.total} TOTAL: {bulk_upsert.inserted} INS, {bulk_upsert.updated} UPD, {bulk_upsert.deleted} DEL, {bulk_upsert.equal} EQ",
         );
 
         let new_items_count = new_items.len();
-        span.db_attr("bulk_upsert.total", new_items_count);
+        span.add_attr("bulk_upsert.total", new_items_count);
 
         let mut to_insert = vec![];
         let mut to_update = vec![];
@@ -332,10 +332,10 @@ where
         let deleted = existing_items_map.len();
         let equal = total - inserted - updated - deleted;
 
-        span.db_attr("bulk_upsert.inserted", inserted);
-        span.db_attr("bulk_upsert.updated", updated);
-        span.db_attr("bulk_upsert.deleted", deleted);
-        span.db_attr("bulk_upsert.equal", equal);
+        span.add_attr("bulk_upsert.inserted", inserted);
+        span.add_attr("bulk_upsert.updated", updated);
+        span.add_attr("bulk_upsert.deleted", deleted);
+        span.add_attr("bulk_upsert.equal", equal);
 
         Ok(BulkUpsertOutcome {
             total,
@@ -355,11 +355,11 @@ where
             let span = start_db_span(
                 DbOp::Insert,
                 Self::table_name(),
-                "chunk {db.bulk_insert.chunk_num}/{db.bulk_insert.total_chunks} with {db.bulk_insert.chunk_rows} rows",
+                "chunk {bulk_insert.chunk_num}/{bulk_insert.total_chunks} with {bulk_insert.chunk_rows} rows",
             );
-            span.db_attr("bulk_insert.chunk_num", idx + 1);
-            span.db_attr("bulk_insert.chunk_rows", items_chunk.len());
-            span.db_attr("bulk_insert.total_chunks", total_chunks);
+            span.add_attr("bulk_insert.chunk_num", idx + 1);
+            span.add_attr("bulk_insert.chunk_rows", items_chunk.len());
+            span.add_attr("bulk_insert.total_chunks", total_chunks);
             bulk_insert_with_ids(client, items_chunk).await?;
         }
         Ok(())
@@ -374,11 +374,11 @@ where
             let span = start_db_span(
                 DbOp::BulkUpdate,
                 Self::table_name(),
-                "chunk {db.bulk_update.chunk_num}/{db.bulk_update.total_chunks} with {db.bulk_update.chunk_rows} rows",
+                "chunk {bulk_update.chunk_num}/{bulk_update.total_chunks} with {bulk_update.chunk_rows} rows",
             );
-            span.db_attr("bulk_update.chunk_num", idx + 1);
-            span.db_attr("bulk_update.chunk_rows", items_chunk.len());
-            span.db_attr("bulk_update.total_chunks", total_chunks);
+            span.add_attr("bulk_update.chunk_num", idx + 1);
+            span.add_attr("bulk_update.chunk_rows", items_chunk.len());
+            span.add_attr("bulk_update.total_chunks", total_chunks);
             let chunk_pks: Vec<_> = items_chunk
                 .iter()
                 .map(|it| it.primary_key_value())
@@ -400,11 +400,11 @@ where
             let span = start_db_span(
                 DbOp::BulkDelete,
                 Self::table_name(),
-                "chunk {db.bulk_delete.chunk_num}/{db.bulk_delete.total_chunks} with {db.bulk_delete.chunk_rows} rows",
+                "chunk {bulk_delete.chunk_num}/{bulk_delete.total_chunks} with {bulk_delete.chunk_rows} rows",
             );
-            span.db_attr("bulk_delete.chunk_num", idx + 1);
-            span.db_attr("bulk_delete.chunk_rows", items_chunk.len());
-            span.db_attr("bulk_delete.total_chunks", total_chunks);
+            span.add_attr("bulk_delete.chunk_num", idx + 1);
+            span.add_attr("bulk_delete.chunk_rows", items_chunk.len());
+            span.add_attr("bulk_delete.total_chunks", total_chunks);
             Self::find_primary_keys(items_chunk).delete(client).await?;
         }
         Ok(())

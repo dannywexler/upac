@@ -36,23 +36,24 @@ impl Collector for CargoCollector {
     async fn collect(&self) -> CollectResult<()> {
         let (span, _guard) = start_root_span(
             AppService::Collect,
-            "Cargo crates. Found {collect.cargo.total_crates}: {collect.cargo.inserted} INS, {collect.cargo.updated} UPD, {collect.cargo.deleted} DEL, {collect.cargo.equal} EQL",
+            "Cargo crates. Found {total}: {inserted} INS, {updated} UPD, {deleted} DEL, {equal} EQL",
         );
         download_crates_dump().await?;
         extract_crates_dump()?;
 
         let to_upsert = collect_crates_from_csvs().await?;
-        let total_crates = to_upsert.len();
+        let total = to_upsert.len();
 
         let outcome = UpkgRow::bulk_upsert_cargo_crates(to_upsert)
             .await
-            .tried_to(|| format!("Upsert {total_crates} cargo crate rows"))?;
+            .tried_to(|| format!("Upsert {total} cargo crate rows"))?;
 
-        span.collect_attr("cargo.total_crates", outcome.total);
-        span.collect_attr("cargo.inserted", outcome.inserted);
-        span.collect_attr("cargo.updated", outcome.updated);
-        span.collect_attr("cargo.deleted", outcome.deleted);
-        span.collect_attr("cargo.equal", outcome.equal);
+        span.add_attr("name", self.name());
+        span.add_attr("total", outcome.total);
+        span.add_attr("inserted", outcome.inserted);
+        span.add_attr("updated", outcome.updated);
+        span.add_attr("deleted", outcome.deleted);
+        span.add_attr("equal", outcome.equal);
         fastrace::flush();
         Ok(())
     }

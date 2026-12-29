@@ -96,13 +96,12 @@ pub async fn fetch_it_with_options<T: Serialize + DeserializeOwned + Clone>(
     options: FetchItOptions,
 ) -> Result<T, FetchError> {
     let simple_url = hurl.to_string();
-    let url_is_for_api = simple_url.starts_with(GITHUB_API);
+    let url_is_github_api = simple_url.starts_with(GITHUB_API);
     let simple_url = simple_url.trim_start_matches("https://");
-    let span = start_child_span(AppService::Fetch, simple_url);
     let cache_file = cache_file_for_hurl(hurl);
     let mut ff = FluentFetch::base_url(hurl.clone());
 
-    if url_is_for_api {
+    if url_is_github_api {
         for (hdr_key, hdr_val) in GITHUB_API_HEADERS.iter() {
             ff.set_custom_header(hdr_key, hdr_val);
         }
@@ -133,16 +132,25 @@ pub async fn fetch_it_with_options<T: Serialize + DeserializeOwned + Clone>(
 
     if let Some((valid_body, metadata)) = maybe_cached_data.clone() {
         if metadata.expiration_date > Timestamp::now() {
-            span.fetch_outcome(simple_url, FetchCacheStatus::Hit);
+            // span.fetch_outcome(simple_url, FetchCacheStatus::Hit);
             return Ok(valid_body);
         }
         if let Some(existing_etag) = metadata.etag {
             ff.set_custom_header("if-none-match", existing_etag);
         }
     }
+    let span = start_child_span(
+        AppService::Fetch,
+        "{host}{path}?{query} -> {cache_status}. Inflight {inflight}ms. Slept {slept}ms",
+    );
+    span.add_attr("host", hurl.host().to_string());
+    span.add_attr("path", hurl.path_str());
+    span.add_attr("query", hurl.query());
 
+    let mut sleep_duration = Duration::ZERO;
     let request_start_time = tokio::time::Instant::now();
     let valid_response = ff.get::<AnyFetchResponse>().await?;
+    let request_millis = request_start_time.elapsed().as_millis() as u64;
     match valid_response {
         AnyFetchResponse::OK {
             body,
@@ -185,24 +193,24 @@ pub async fn fetch_it_with_options<T: Serialize + DeserializeOwned + Clone>(
             } else {
                 FetchCacheStatus::Miss
             };
-            span.fetch_outcome(simple_url, cache_status);
-            if url_is_for_api {
-                tokio::time::sleep_until(
-                    request_start_time + Duration::from_millis(MAX_API_DELAY_MS),
-                )
-                .await;
+            if url_is_github_api && request_millis < MAX_API_DELAY_MS {
+                sleep_duration = Duration::from_millis(MAX_API_DELAY_MS - request_millis);
+                tokio::time::sleep(sleep_duration).await;
             }
+            span.add_attr("cache_status", cache_status.to_string());
+            span.add_attr("inflight", request_millis);
+            span.add_attr("slept", sleep_duration.as_millis().to_string());
             Ok(valid_body)
         }
         AnyFetchResponse::NotModified { response_url } => {
             let existing_valid_body = maybe_cached_data.unwrap_or_else(|| panic!("Can only have gotten a NotModified response for {response_url} if provided an etag from a previously existing item"));
-            if url_is_for_api {
-                tokio::time::sleep_until(
-                    request_start_time + Duration::from_millis(MIN_API_DELAY_MS),
-                )
-                .await;
+            if url_is_github_api && request_millis < MIN_API_DELAY_MS {
+                sleep_duration = Duration::from_millis(MIN_API_DELAY_MS - request_millis);
+                tokio::time::sleep(sleep_duration).await;
             }
-            span.fetch_outcome(simple_url, FetchCacheStatus::NotModified);
+            span.add_attr("cache_status", FetchCacheStatus::NotModified.to_string());
+            span.add_attr("inflight", request_millis);
+            span.add_attr("slept", sleep_duration.as_millis().to_string());
             Ok(existing_valid_body.0)
         }
     }

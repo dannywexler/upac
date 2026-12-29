@@ -7820,6 +7820,7 @@ name = "upac-fetching"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "fastrace",
  "fluent-io",
  "jiff 1.1.1",
  "priority-queue",

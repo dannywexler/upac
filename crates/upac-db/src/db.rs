@@ -53,8 +53,8 @@ pub fn start_db_span(
         AppService::Db,
         format!("{} {} {}", db_op, table_name, span_name.as_ref()),
     );
-    sp.db_attr("op", db_op.to_string());
-    sp.db_attr("table", table_name.to_string());
+    sp.add_attr("op", db_op.to_string());
+    sp.add_attr("table", table_name.to_string());
     sp
 }
 

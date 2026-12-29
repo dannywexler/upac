@@ -6,7 +6,7 @@ use reqwest::{
 };
 use upac_env::APP_ENV;
 
-use crate::SERVICE_NAME_KEY;
+use crate::{SERVICE_NAME_KEY, SKIP_THIS_SPAN};
 
 const PERIOD_SPACE: &str = ". ";
 const PERIOD_SPACE_PLACEHOLDER: &str = "_PERIOD_SPACE_";
@@ -26,6 +26,7 @@ impl Reporter for SeqSpanReporter {
         }
         let body = spans
             .into_iter()
+            .filter(|sp| sp.name != SKIP_THIS_SPAN)
             .map(to_seq_span)
             .collect::<Vec<_>>()
             .join("\n");
@@ -46,15 +47,8 @@ impl Reporter for SeqSpanReporter {
 }
 
 fn to_seq_span(sp: SpanRecord) -> String {
-    let span_name = sp
-        .name
-        .replace(PERIOD_SPACE, PERIOD_SPACE_PLACEHOLDER)
-        .replace(".", "_")
-        .replace(PERIOD_SPACE_PLACEHOLDER, PERIOD_SPACE);
-
     let mut val = serde_json::json!({
         "@t": nano_to_ts(sp.begin_time_unix_ns + sp.duration_ns),
-        "@mt": span_name,
         "@tr": format!("{:032x}", sp.trace_id.0),
         "@sp": format!("{:016x}", sp.span_id.0),
         "@st": nano_to_ts(sp.begin_time_unix_ns),
@@ -66,14 +60,24 @@ fn to_seq_span(sp: SpanRecord) -> String {
 
     for (p_key, p_val) in sp.properties {
         if p_key == SERVICE_NAME_KEY {
-            val["Application"] = p_val.into();
-            continue;
-        }
-        let p_key = p_key.to_string().replace(".", "_");
-        if let Ok(num_val) = p_val.parse::<u64>() {
-            val[p_key] = num_val.into()
+            let service_name = p_val.to_string();
+
+            let span_name = sp
+                .name
+                .replace("{", format!("{{{service_name}_").as_str())
+                .replace(PERIOD_SPACE, PERIOD_SPACE_PLACEHOLDER)
+                .replace(".", "_")
+                .replace(PERIOD_SPACE_PLACEHOLDER, PERIOD_SPACE);
+
+            val["Application"] = service_name.into();
+            val["@mt"] = span_name.into();
         } else {
-            val[p_key] = p_val.into()
+            let p_key = p_key.to_string().replace(".", "_");
+            if let Ok(num_val) = p_val.parse::<u64>() {
+                val[p_key] = num_val.into()
+            } else {
+                val[p_key] = p_val.into()
+            }
         }
     }
 

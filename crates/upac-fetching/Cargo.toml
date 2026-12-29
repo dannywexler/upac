@@ -9,6 +9,7 @@ fluent-io.workspace = true
 upac-tracing.workspace = true
 
 blake3.workspace = true
+fastrace.workspace = true
 jiff.workspace = true
 priority-queue.workspace = true
 reqwest.workspace = true

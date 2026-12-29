@@ -50,7 +50,7 @@ fn all_collectors() -> Vec<impl Collector> {
 
 pub async fn collect_all() {
     println!("Data folder: {}", *DATA_FOLDER);
-    println!("{}", APP_ENV.to_string());
+    println!("{}", *APP_ENV);
     get_read_db_conn().await;
     init_tracing();
     db_sync().await;
@@ -74,7 +74,13 @@ pub async fn collect_all() {
         fastrace::flush();
     }
 
-    let grid: GithubUser = "https://github.com/fast/fastrace"
+    let fastrace_user: GithubUser = "https://github.com/fast/fastrace"
+        .parse::<GitRepoId>()
+        .expect("Valid GitRepoId")
+        .try_into()
+        .expect("Valid GithubUser");
+
+    let dtolnay_user: GithubUser = "https://github.com/dtolnay/thiserror"
         .parse::<GitRepoId>()
         .expect("Valid GitRepoId")
         .try_into()
@@ -84,7 +90,8 @@ pub async fn collect_all() {
 
     let manager_name = "Github user repos";
     let gitub_user_fetcher = FetchManager::<GithubUser>::spawn(manager_name, &mut tasks);
-    gitub_user_fetcher.add_item(grid.clone());
+    gitub_user_fetcher.add_item(fastrace_user.clone());
+    gitub_user_fetcher.add_item(dtolnay_user.clone());
 
     tasks.join_all().await;
     println!("All tasks finished");

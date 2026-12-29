@@ -189,7 +189,7 @@ impl UpkgRow {
         let span = start_db_span(
             DbOp::BulkGet,
             Self::table_name(),
-            "that are cargo crates. Found {db.bulk_get.found_rows}",
+            "that are cargo crates. Found {bulk_get.found_rows}",
         );
         let all_existing_items = UpkgRow::all()
             .order_by_asc(|c| c.upkg_id)
@@ -197,7 +197,7 @@ impl UpkgRow {
             .run(&get_read_db_conn().await)
             .await?
             .into_inners();
-        span.db_attr("bulk_get.found_rows", all_existing_items.len());
+        span.add_attr("bulk_get.found_rows", all_existing_items.len());
         Ok(all_existing_items)
     }
 }

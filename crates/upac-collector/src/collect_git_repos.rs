@@ -75,13 +75,13 @@ pub enum FetchableGitHost {
     Github,
 }
 
-impl FetchableGitHost {
-    pub fn to_api_hurl(&self) -> Hurl {
-        match self {
-            FetchableGitHost::Github => GITHUB_API_HURL.clone(),
-        }
-    }
-}
+// impl FetchableGitHost {
+//     pub fn to_api_hurl(&self) -> Hurl {
+//         match self {
+//             FetchableGitHost::Github => GITHUB_API_HURL.clone(),
+//         }
+//     }
+// }
 
 impl Display for FetchableGitHost {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
