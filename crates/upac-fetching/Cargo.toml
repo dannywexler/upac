@@ -6,8 +6,10 @@ license.workspace = true
 
 [dependencies]
 fluent-io.workspace = true
+upac-env.workspace = true
 upac-tracing.workspace = true
 
+csv.workspace = true
 blake3.workspace = true
 fastrace.workspace = true
 jiff.workspace = true

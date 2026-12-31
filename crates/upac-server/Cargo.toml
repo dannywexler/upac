@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+upac-env.workspace = true
 upac-db.workspace = true
 upac-tracing.workspace = true
 

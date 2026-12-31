@@ -10,7 +10,7 @@ use fluent_io::{
     url::Hurl,
 };
 use jiff::Timestamp;
-use reqwest::Method;
+use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use upac_tracing::{AppService, FetchCacheStatus, start_child_span};
@@ -68,6 +68,10 @@ enum AnyFetchResponse {
     },
     NotModified {
         response_url: String,
+    },
+    NotFound {
+        request_url: String,
+        request_headers: RequestHeaders,
     },
 }
 
@@ -213,6 +217,18 @@ pub async fn fetch_it_with_options<T: Serialize + DeserializeOwned + Clone>(
             span.add_attr("slept", sleep_duration.as_millis().to_string());
             Ok(existing_valid_body.0)
         }
+        AnyFetchResponse::NotFound {
+            request_url,
+            request_headers,
+        } => Err(FetchError {
+            request_url,
+            request_headers,
+            method: Method::GET,
+            cause: FetchErrorCause::UnhandledStatus {
+                status_code: StatusCode::NOT_FOUND,
+                status_text: "NotFound".into(),
+            },
+        }),
     }
 }
 

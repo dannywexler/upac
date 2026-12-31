@@ -7,12 +7,15 @@ use fluent_io::{
 use jiff::Timestamp;
 use serde::Deserialize;
 use upac_db::{
-    normalize_url,
+    BulkUpsertOutcome, normalize_url,
     table::{cargo_tbl::CargoCrateRow, git_tbl::GitRepoId, upkg_tbl::UpkgRow},
 };
+use upac_fetching::fetch_manager::FetchManagerHandle;
 use upac_tracing::{AppService, start_child_span, start_root_span};
 
-use crate::{CollectResult, CollectableResult, Collector, DATA_FOLDER, OUCH};
+use crate::{
+    CollectResult, CollectableResult, DATA_FOLDER, OUCH, collect_git_repos::GithubUser,
+};
 
 static CARGO_DATA_FOLDER: LazyLock<Folder> =
     LazyLock::new(|| DATA_FOLDER.folder("cargo"));
@@ -25,38 +28,41 @@ static CARGO_DUMP_FILE: LazyLock<FluentFile> = LazyLock::new(|| {
 });
 
 const CARGO_DUMP_URL: &str = "https://static.crates.io/db-dump.tar.gz";
+const COLLECTOR_NAME: &str = "Cargo crates";
 
-pub struct CargoCollector;
+pub async fn collect_cargo_crates(handle: &FetchManagerHandle<GithubUser>) {
+    let (span, _guard) = start_root_span(
+        AppService::Collect,
+        "Cargo crates. Found {total}: {inserted} INS, {updated} UPD, {deleted} DEL, {equal} EQL",
+    );
 
-impl Collector for CargoCollector {
-    fn name(&self) -> &'static str {
-        "Cargo"
+    span.add_attr("name", COLLECTOR_NAME);
+    match try_collect_cargo_crates(handle).await {
+        Ok(outcome) => {
+            span.add_attr("total", outcome.total);
+            span.add_attr("inserted", outcome.inserted);
+            span.add_attr("updated", outcome.updated);
+            span.add_attr("deleted", outcome.deleted);
+            span.add_attr("equal", outcome.equal);
+        }
+        Err(err_msg) => span
+            .record_exception(format!("ERROR collecting {COLLECTOR_NAME}:\n{err_msg}")),
     }
+    fastrace::flush();
+}
 
-    async fn collect(&self) -> CollectResult<()> {
-        let (span, _guard) = start_root_span(
-            AppService::Collect,
-            "Cargo crates. Found {total}: {inserted} INS, {updated} UPD, {deleted} DEL, {equal} EQL",
-        );
-        download_crates_dump().await?;
-        extract_crates_dump()?;
+async fn try_collect_cargo_crates(
+    handle: &FetchManagerHandle<GithubUser>,
+) -> CollectResult<BulkUpsertOutcome> {
+    download_crates_dump().await?;
+    extract_crates_dump()?;
 
-        let to_upsert = collect_crates_from_csvs().await?;
-        let total = to_upsert.len();
+    let to_upsert = collect_crates_from_csvs(handle).await?;
+    let total = to_upsert.len();
 
-        let outcome = UpkgRow::bulk_upsert_cargo_crates(to_upsert)
-            .await
-            .tried_to(|| format!("Upsert {total} cargo crate rows"))?;
-
-        span.add_attr("name", self.name());
-        span.add_attr("total", outcome.total);
-        span.add_attr("inserted", outcome.inserted);
-        span.add_attr("updated", outcome.updated);
-        span.add_attr("deleted", outcome.deleted);
-        span.add_attr("equal", outcome.equal);
-        fastrace::flush();
-        Ok(())
-    }
+    UpkgRow::bulk_upsert_cargo_crates(to_upsert)
+        .await
+        .tried_to(|| format!("Upsert {total} cargo crate rows"))
 }
 
 async fn download_crates_dump() -> CollectResult {
@@ -85,7 +91,9 @@ fn extract_crates_dump() -> CollectResult {
     Ok(())
 }
 
-async fn collect_crates_from_csvs() -> CollectResult<Vec<UpkgRow>> {
+async fn collect_crates_from_csvs(
+    handle: &FetchManagerHandle<GithubUser>,
+) -> CollectResult<Vec<UpkgRow>> {
     let _span = start_child_span(AppService::Collect, "Cargo crates from dump csvs");
     let mut crate_all_time_downloads_map = HashMap::<i64, i64>::new();
     let mut crate_recent_downloads_map = HashMap::<i64, i64>::new();
@@ -178,9 +186,19 @@ async fn collect_crates_from_csvs() -> CollectResult<Vec<UpkgRow>> {
             None
         };
 
-        let repository_id = dump_crate
-            .repository
-            .and_then(|item| item.parse::<GitRepoId>().ok());
+        let repository_id =
+            dump_crate
+                .repository
+                .and_then(|item| match item.parse::<GitRepoId>() {
+                    Ok(git_repoid) => {
+                        if let Ok(github_user) = GithubUser::try_from(git_repoid.clone())
+                        {
+                            handle.add_item(github_user);
+                        }
+                        Some(git_repoid)
+                    }
+                    Err(_) => None,
+                });
 
         let crate_row = CargoCrateRow {
             all_time_downloads,

@@ -101,7 +101,7 @@ impl FromStr for FetchableGitHost {
     }
 }
 
-#[derive(Debug, Hash, Eq, PartialEq, Clone)]
+#[derive(Debug, Hash, Eq, PartialEq, Clone, Serialize, Deserialize)]
 pub struct GithubUser(String);
 
 impl TryFrom<GitRepoId> for GithubUser {
@@ -153,7 +153,13 @@ impl FetchableItem for GithubUser {
                 found_repos.len(),
                 start.elapsed()
             );
-            let most_recently_updated = found_repos[found_repos.len() - 1].updated_at;
+            if found_repos.is_empty() {
+                return Err(format!("Github user {} exists, but has no repos", self.0));
+            }
+            let most_recently_updated = found_repos
+                .last()
+                .expect("Just checked length on line above")
+                .updated_at;
             for found_repo in found_repos {
                 to_upsert.push(found_repo.into())
             }

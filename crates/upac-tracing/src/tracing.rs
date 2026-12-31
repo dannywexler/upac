@@ -1,8 +1,15 @@
 use std::fmt::Display;
 
+use fastrace::collector::Config;
 use fastrace::{collector::SpanContext, local::LocalParentGuard};
+use reqwest::blocking::Client;
+use upac_env::{COLLECT_ENV, SERVER_ENV};
 
-use crate::{EXCEPTION_KEY, SERVICE_NAME_KEY};
+use crate::reporters::seq_reporter::SeqSpanReporter;
+
+pub const SERVICE_NAME_KEY: &str = "service.name";
+pub const SKIP_THIS_SPAN: &str = "SKIP_THIS_SPAN";
+pub const EXCEPTION_KEY: &str = "exception";
 
 #[derive(strum_macros::Display)]
 pub enum FetchCacheStatus {
@@ -83,4 +90,20 @@ pub fn start_root_span(
 pub fn start_child_span(app_service: AppService, span_name: impl AsRef<str>) -> AppSpan {
     let ft_span = fastrace::Span::enter_with_local_parent(span_name.as_ref().to_string());
     AppSpan::new(ft_span, app_service)
+}
+
+pub fn init_collector_tracing() {
+    let endpoint = COLLECT_ENV.LOGS_ENDPOINT.clone();
+    let client = std::thread::spawn(Client::new)
+        .join()
+        .expect("Must be able to build reqwest HTTP client");
+    fastrace::set_reporter(SeqSpanReporter::new(client, endpoint), Config::default());
+}
+
+pub fn init_server_tracing() {
+    let endpoint = SERVER_ENV.LOGS_ENDPOINT.clone();
+    let client = std::thread::spawn(Client::new)
+        .join()
+        .expect("Must be able to build reqwest HTTP client");
+    fastrace::set_reporter(SeqSpanReporter::new(client, endpoint), Config::default());
 }

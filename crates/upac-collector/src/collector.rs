@@ -1,13 +1,12 @@
-use std::{fmt::Display, sync::LazyLock, time::Instant};
+use std::{fmt::Display, sync::LazyLock, time::Duration};
 
 use fluent_io::{command::OuchBinary, folder::Folder};
 use tokio::task::JoinSet;
 use upac_db::{db_connections::get_read_db_conn, db_sync, table::git_tbl::GitRepoId};
-use upac_env::APP_ENV;
 use upac_fetching::fetch_manager::FetchManager;
-use upac_tracing::init_tracing;
+use upac_tracing::init_collector_tracing;
 
-use crate::{collect_cargo::CargoCollector, collect_git_repos::GithubUser};
+use crate::{collect_cargo::collect_cargo_crates, collect_git_repos::GithubUser};
 
 pub static OUCH: LazyLock<OuchBinary> =
     LazyLock::new(|| OuchBinary::find().expect("Must have ouch binary"));
@@ -38,41 +37,11 @@ impl<T, E: Display> CollectableResult<T> for Result<T, E> {
     }
 }
 
-pub trait Collector {
-    fn name(&self) -> &'static str;
-
-    fn collect(&self) -> impl Future<Output = CollectResult<()>>;
-}
-
-fn all_collectors() -> Vec<impl Collector> {
-    vec![CargoCollector]
-}
-
 pub async fn collect_all() {
     println!("Data folder: {}", *DATA_FOLDER);
-    println!("{}", *APP_ENV);
+    init_collector_tracing();
     get_read_db_conn().await;
-    init_tracing();
     db_sync().await;
-    for collector in all_collectors() {
-        let start = Instant::now();
-        println!("Started collecting {}", collector.name());
-        collector
-            .collect()
-            .await
-            .map(|_| {
-                println!(
-                    "Successfully collected {} in {:?}",
-                    collector.name(),
-                    start.elapsed()
-                );
-            })
-            .unwrap_or_else(|err_msg| {
-                println!("ERROR collecting {}", collector.name());
-                println!("{}", err_msg);
-            });
-        fastrace::flush();
-    }
 
     let fastrace_user: GithubUser = "https://github.com/fast/fastrace"
         .parse::<GitRepoId>()
@@ -99,6 +68,15 @@ pub async fn collect_all() {
     gitub_user_fetcher.add_item(fastrace_user);
     gitub_user_fetcher.add_item(dtolnay_user);
     gitub_user_fetcher.add_item(serde_user);
+
+    loop {
+        collect_cargo_crates(&gitub_user_fetcher).await;
+        fastrace::flush();
+        tokio::time::sleep(Duration::from_hours(24)).await;
+        if false {
+            break;
+        }
+    }
 
     tasks.join_all().await;
     println!("All tasks finished");

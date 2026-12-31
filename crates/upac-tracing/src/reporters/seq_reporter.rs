@@ -4,18 +4,20 @@ use reqwest::{
     blocking::{Client, Response},
     header::CONTENT_TYPE,
 };
-use upac_env::APP_ENV;
 
 use crate::{EXCEPTION_KEY, SERVICE_NAME_KEY, SKIP_THIS_SPAN};
 
 const PERIOD_SPACE: &str = ". ";
 const PERIOD_SPACE_PLACEHOLDER: &str = "_PERIOD_SPACE_";
 
-pub struct SeqSpanReporter(Client);
+pub struct SeqSpanReporter {
+    client: Client,
+    endpoint: String,
+}
 
 impl SeqSpanReporter {
-    pub fn new(client: Client) -> Self {
-        SeqSpanReporter(client)
+    pub fn new(client: Client, endpoint: String) -> Self {
+        SeqSpanReporter { client, endpoint }
     }
 }
 
@@ -32,8 +34,8 @@ impl Reporter for SeqSpanReporter {
             .join("\n");
 
         let res = self
-            .0
-            .post(APP_ENV.LOGS_ENDPOINT.clone())
+            .client
+            .post(self.endpoint.clone())
             .header(CONTENT_TYPE, "application/vnd.serilog.clef")
             .body(body)
             .send()
